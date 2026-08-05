@@ -216,14 +216,14 @@ module "openai" {
   tags = local.tags
 }
 
-# Cosmos DB (NoSQL) Free Tier for AI chat memory and session history
+# Cosmos DB (NoSQL) — standard tier (TaxBot India uses the subscription's Free Tier)
 module "cosmos_db" {
   source = "../../modules/cosmos_db"
 
   name                = module.aiast_cosmos_name.name
   location            = azurerm_resource_group.ai_assistant.location
   resource_group_name = azurerm_resource_group.ai_assistant.name
-  enable_free_tier    = true
+  enable_free_tier    = false
 
   tags = local.tags
 }
@@ -388,35 +388,7 @@ resource "azurerm_api_management_backend" "function_backend" {
   ]
 }
 
-# ─── Import pre-existing APIM API into Terraform state ────────────────────────
-# The API "dvob-ai-assistant" and its child resources were created by a prior
-# apply but are not in state. These import blocks (Terraform ≥ 1.5) adopt them
-# automatically during plan/apply. All blocks are idempotent — silently skipped
-# once resources are in state. Safe to remove after first successful apply.
-import {
-  to = azapi_resource.apim_ai_assistant_api
-  id = "/subscriptions/859a785c-bd38-402d-b595-1f44f40fb9bf/resourceGroups/rg-ht-ss-p-cin-01/providers/Microsoft.ApiManagement/service/apim-ht-ss-p-cin-01/apis/dvob-ai-assistant"
-}
-
-import {
-  to = azapi_resource.chat_post
-  id = "/subscriptions/859a785c-bd38-402d-b595-1f44f40fb9bf/resourceGroups/rg-ht-ss-p-cin-01/providers/Microsoft.ApiManagement/service/apim-ht-ss-p-cin-01/apis/dvob-ai-assistant/operations/chat-post"
-}
-
-import {
-  to = azapi_resource.health_get
-  id = "/subscriptions/859a785c-bd38-402d-b595-1f44f40fb9bf/resourceGroups/rg-ht-ss-p-cin-01/providers/Microsoft.ApiManagement/service/apim-ht-ss-p-cin-01/apis/dvob-ai-assistant/operations/health-get"
-}
-
-import {
-  to = azapi_resource.diagnostics_get
-  id = "/subscriptions/859a785c-bd38-402d-b595-1f44f40fb9bf/resourceGroups/rg-ht-ss-p-cin-01/providers/Microsoft.ApiManagement/service/apim-ht-ss-p-cin-01/apis/dvob-ai-assistant/operations/diagnostics-get"
-}
-
-import {
-  to = azapi_resource.ai_assistant_cors_policy
-  id = "/subscriptions/859a785c-bd38-402d-b595-1f44f40fb9bf/resourceGroups/rg-ht-ss-p-cin-01/providers/Microsoft.ApiManagement/service/apim-ht-ss-p-cin-01/apis/dvob-ai-assistant/policies/policy"
-}
+# ─── APIM API definition for DevOnboard AI Assistant ──────────────────────────
 
 # ─── APIM API definition for DevOnboard AI Assistant ──────────────────────────
 # azapi_resource used — azurerm v4 triggers 400 ValidationError on Consumption APIM.
