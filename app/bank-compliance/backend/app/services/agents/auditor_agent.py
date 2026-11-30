@@ -6,6 +6,7 @@ Model: Google Gemini 2.0 Flash-Thinking via LiteLLM
 """
 
 import json
+import time
 import logging
 from typing import Dict, Any, List
 from app.services.agents.agent_state import AgentExecutionState
@@ -14,6 +15,7 @@ from app.services.citation_validator import (
     should_abstain_query
 )
 from app.services.qdrant_service import LOADED_CLAUSES, load_documents_corpus
+from app.services.telemetry import finalize_generation_observation, langfuse_observation
 from app.core.config import settings
 
 try:
@@ -33,6 +35,15 @@ Output ONLY a JSON object:
 }
 """
 
+def _deterministic_confidence(validated_citations: List[Dict[str, Any]], is_valid: bool) -> float:
+    """Computes a normalized deterministic confidence score [0.0, 1.0] from verified clauses."""
+    if not validated_citations or not is_valid:
+        return 0.0
+    scores = [float(c.get("score", 0.0)) for c in validated_citations if c.get("score") is not None]
+    best = max(scores) if scores else 0.85
+    return round(max(0.0, min(1.0, best)), 4)
+
+
 class AuditorAgent:
     """Auditor Agent: Validates legal citations & triggers self-correction loops via Gemini 2.0 Flash-Thinking."""
     
@@ -41,6 +52,7 @@ class AuditorAgent:
         # If query is out of scope or greeting, skip auditing and allow fast abstention
         if state.get("intent") in ["greeting", "out_of_scope"]:
             state["audit_passed"] = True
+            state["audit_confidence"] = 1.0
             state["citations"] = []
             return state
 
@@ -49,16 +61,20 @@ class AuditorAgent:
         
         # 1. Deterministic citation validation against Ground Truth Corpus
         validated_citations, is_valid = validate_citations_deterministically(evidence, corpus)
+        det_conf = _deterministic_confidence(validated_citations, is_valid)
+        state["audit_confidence"] = det_conf
         
         # 2. Check if the query is an abstain/out-of-scope query
         if should_abstain_query(state["sanitized_query"], evidence):
             state["audit_passed"] = True
+            state["audit_confidence"] = 0.0
             state["citations"] = validated_citations
             return state
 
         # 3. Sovereign Air-Gapped Guard: Zero External Cloud Egress when running in-cluster SLM
         if state.get("target_model") == "private-slm":
             state["audit_passed"] = is_valid
+            state["audit_confidence"] = det_conf
             state["citations"] = validated_citations
             return state
 
@@ -80,23 +96,51 @@ class AuditorAgent:
                     "max_tokens": 150,
                     "temperature": 0.0
                 }
-                async with httpx.AsyncClient(timeout=3.0) as client:
-                    resp = await client.post(
-                        f"{litellm_url}/chat/completions",
-                        json=payload,
-                        headers={"Authorization": f"Bearer {api_key}"}
-                    )
+                call_start = time.time()
+                with langfuse_observation(
+                    name="auditor_llm_call",
+                    agent_name="AuditorAgent",
+                    model="gemini-2.0-flash-thinking",
+                    as_type="generation",
+                    input_data=user_prompt,
+                ) as gen:
+                    async with httpx.AsyncClient(timeout=3.0) as client:
+                        resp = await client.post(
+                            f"{litellm_url}/chat/completions",
+                            json=payload,
+                            headers={"Authorization": f"Bearer {api_key}"}
+                        )
                     if resp.status_code == 200:
-                        content = resp.json()["choices"][0]["message"]["content"].strip()
+                        data = resp.json()
+                        content = data["choices"][0]["message"]["content"].strip()
+                        finalize_generation_observation(
+                            gen,
+                            model=data.get("model", "gemini-2.0-flash-thinking"),
+                            prompt=user_prompt,
+                            completion=content,
+                            usage=data.get("usage"),
+                            response_headers=getattr(resp, "headers", None),
+                            started_at=call_start,
+                        )
                         if "{" in content and "}" in content:
                             json_str = content[content.find("{"):content.rfind("}")+1]
                             parsed = json.loads(json_str)
+                            if parsed.get("confidence_score") is not None:
+                                try:
+                                    state["audit_confidence"] = round(
+                                        max(0.0, min(1.0, float(parsed["confidence_score"]))),
+                                        4,
+                                    )
+                                except (TypeError, ValueError):
+                                    pass
                             if not parsed.get("audit_passed", True) and state.get("iteration_count", 0) < 2 and state.get("identified_domains"):
                                 state["audit_passed"] = False
                                 state["audit_feedback"] = [parsed.get("feedback", "Additional RBI Master Direction evidence required")]
                                 state["iteration_count"] = state.get("iteration_count", 0) + 1
                                 logger.warning("AuditorAgent (Thinking model) rejected evidence. Triggering reflection iteration #%d", state["iteration_count"])
                                 return state
+                    elif gen is not None:
+                        gen.update(level="WARNING", status_message=f"HTTP {resp.status_code} fallback")
             except Exception as e:
                 logger.debug("AuditorAgent thinking model audit skipped/fallback: %s", e)
 

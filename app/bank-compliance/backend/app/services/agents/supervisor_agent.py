@@ -7,10 +7,12 @@ Model: Google Gemini 2.0 Flash-Lite via LiteLLM + Mathematical Vector Centroid S
 
 import re
 import json
+import time
 import logging
 from typing import Dict, Any, List, Optional
 from app.services.agents.agent_state import AgentExecutionState
 from app.services.agents.domain_guardrail import DomainCentroidGuardrail
+from app.services.telemetry import finalize_generation_observation, langfuse_observation
 from app.core.config import settings
 
 try:
@@ -127,23 +129,42 @@ class SupervisorAgent:
                     api_key = getattr(settings, "LITELLM_API_KEY", "sk-litellm-proxy-key")
                     
                     history_snippet = "\n".join([f"{m.get('role')}: {m.get('content')}" for m in history[-3:]])
+                    disambig_prompt = f"Chat History:\n{history_snippet}\n\nLatest Turn:\n{raw_query}"
                     payload = {
                         "model": "gemini-2.0-flash-lite",
                         "messages": [
                             {"role": "system", "content": DISAMBIGUATION_SYSTEM_PROMPT},
-                            {"role": "user", "content": f"Chat History:\n{history_snippet}\n\nLatest Turn:\n{raw_query}"}
+                            {"role": "user", "content": disambig_prompt}
                         ],
                         "max_tokens": 100,
                         "temperature": 0.0
                     }
-                    async with httpx.AsyncClient(timeout=2.0) as client:
-                        resp = await client.post(
-                            f"{litellm_url}/chat/completions",
-                            json=payload,
-                            headers={"Authorization": f"Bearer {api_key}"}
-                        )
+                    call_start = time.time()
+                    with langfuse_observation(
+                        name="supervisor_disambiguation_llm",
+                        agent_name="SupervisorAgent",
+                        model="gemini-2.0-flash-lite",
+                        as_type="generation",
+                        input_data=disambig_prompt,
+                    ) as gen:
+                        async with httpx.AsyncClient(timeout=2.0) as client:
+                            resp = await client.post(
+                                f"{litellm_url}/chat/completions",
+                                json=payload,
+                                headers={"Authorization": f"Bearer {api_key}"}
+                            )
                         if resp.status_code == 200:
-                            content = resp.json()["choices"][0]["message"]["content"].strip()
+                            data = resp.json()
+                            content = data["choices"][0]["message"]["content"].strip()
+                            finalize_generation_observation(
+                                gen,
+                                model=data.get("model", "gemini-2.0-flash-lite"),
+                                prompt=disambig_prompt,
+                                completion=content,
+                                usage=data.get("usage"),
+                                response_headers=getattr(resp, "headers", None),
+                                started_at=call_start,
+                            )
                             if "{" in content and "}" in content:
                                 parsed = json.loads(content[content.find("{"):content.rfind("}")+1])
                                 is_followup = parsed.get("is_followup", False)
@@ -153,6 +174,8 @@ class SupervisorAgent:
                                     # Re-evaluate resolved query mathematically
                                     is_in_domain, centroid_sim, max_clause_sim = DomainCentroidGuardrail.evaluate(resolved_query)
                                 disambiguated = True
+                        elif gen is not None:
+                            gen.update(level="WARNING", status_message=f"HTTP {resp.status_code} fallback")
                 except Exception as e:
                     logger.debug("Disambiguation LLM call skipped: %s", e)
 
@@ -172,23 +195,42 @@ class SupervisorAgent:
             try:
                 litellm_url = getattr(settings, "LITELLM_URL", "http://litellm:4000/v1")
                 api_key = getattr(settings, "LITELLM_API_KEY", "sk-litellm-proxy-key")
+                planner_prompt = f"Query: {resolved_query}"
                 payload = {
                     "model": "gemini-2.0-flash-lite",
                     "messages": [
                         {"role": "system", "content": PLANNER_SYSTEM_PROMPT},
-                        {"role": "user", "content": f"Query: {resolved_query}"}
+                        {"role": "user", "content": planner_prompt}
                     ],
                     "max_tokens": 150,
                     "temperature": 0.0
                 }
-                async with httpx.AsyncClient(timeout=2.5) as client:
-                    resp = await client.post(
-                        f"{litellm_url}/chat/completions",
-                        json=payload,
-                        headers={"Authorization": f"Bearer {api_key}"}
-                    )
+                call_start = time.time()
+                with langfuse_observation(
+                    name="supervisor_planner_llm",
+                    agent_name="SupervisorAgent",
+                    model="gemini-2.0-flash-lite",
+                    as_type="generation",
+                    input_data=planner_prompt,
+                ) as gen:
+                    async with httpx.AsyncClient(timeout=2.5) as client:
+                        resp = await client.post(
+                            f"{litellm_url}/chat/completions",
+                            json=payload,
+                            headers={"Authorization": f"Bearer {api_key}"}
+                        )
                     if resp.status_code == 200:
-                        content = resp.json()["choices"][0]["message"]["content"].strip()
+                        data = resp.json()
+                        content = data["choices"][0]["message"]["content"].strip()
+                        finalize_generation_observation(
+                            gen,
+                            model=data.get("model", "gemini-2.0-flash-lite"),
+                            prompt=planner_prompt,
+                            completion=content,
+                            usage=data.get("usage"),
+                            response_headers=getattr(resp, "headers", None),
+                            started_at=call_start,
+                        )
                         if "{" in content and "}" in content:
                             json_str = content[content.find("{"):content.rfind("}")+1]
                             parsed = json.loads(json_str)
@@ -196,6 +238,8 @@ class SupervisorAgent:
                             state["identified_domains"] = parsed.get("domains", [])
                             state["sub_tasks"] = parsed.get("sub_tasks", [resolved_query])
                             planned_via_llm = True
+                    elif gen is not None:
+                        gen.update(level="WARNING", status_message=f"HTTP {resp.status_code} fallback")
             except Exception as e:
                 logger.debug("SupervisorAgent LLM call fell back to vector taxonomy: %s", e)
 

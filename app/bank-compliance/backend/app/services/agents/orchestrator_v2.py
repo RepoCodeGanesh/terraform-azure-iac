@@ -110,6 +110,8 @@ async def synthesizer_node(state: AgentExecutionState) -> AgentExecutionState:
     if should_abstain_query(sanitized_query, retrieved):
         state["final_answer"] = ABSTAIN_RESPONSE_TEMPLATE
         state["model_used"] = "deterministic-policy"
+        state["intent"] = "abstain"
+        state["audit_confidence"] = 0.0
         return state
 
     context_str = "\n\n---\n\n".join([
@@ -258,6 +260,7 @@ class LangGraphOrchestrator:
             "retrieved_evidence": [],
             "audit_passed": False,
             "audit_feedback": [],
+            "audit_confidence": 0.0,
             "iteration_count": 0,
             "final_answer": "",
             "citations": [],
@@ -286,6 +289,8 @@ class LangGraphOrchestrator:
                         "model_used": final_state.get("model_used", "langgraph-v2"),
                     },
                     intent=final_state.get("intent"),
+                    audit_passed=final_state.get("audit_passed"),
+                    audit_confidence=final_state.get("audit_confidence"),
                 )
         except Exception as exc:
             logger.error("LangGraph ainvoke error: %s — falling back to standard orchestrator", exc, exc_info=True)
