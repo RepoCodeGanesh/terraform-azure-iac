@@ -69,7 +69,11 @@ def _init_langfuse():
 
     public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
     secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
-    host       = os.getenv("LANGFUSE_HOST", "https://cloud.langfuse.com")
+    host       = (
+        os.getenv("LANGFUSE_HOST")
+        or os.getenv("LANGFUSE_BASE_URL")
+        or "https://us.cloud.langfuse.com"
+    )
 
     if not public_key or not secret_key:
         logger.info(

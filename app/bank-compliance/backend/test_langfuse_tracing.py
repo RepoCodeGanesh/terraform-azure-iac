@@ -101,6 +101,19 @@ class TestLangfuseTracing(unittest.TestCase):
                 self.assertIsNone(trace)
             self.assertEqual(len(self._created_clients), 0)
 
+    def test_base_url_fallback_and_us_region(self):
+        env = {
+            "LANGFUSE_PUBLIC_KEY": "pk-test",
+            "LANGFUSE_SECRET_KEY": "sk-test",
+            "LANGFUSE_HOST": "",
+            "LANGFUSE_BASE_URL": "https://us.cloud.langfuse.com",
+            "LANGFUSE_TRACING_ENABLED": "true",
+        }
+        with patch.dict(os.environ, env, clear=False), patch.dict(sys.modules, {"langfuse": self._fake_module}):
+            with langfuse_trace("compliance-query", session_id="s-us") as trace:
+                self.assertIsNotNone(trace)
+            self.assertEqual(self._created_clients[0].init_kwargs["host"], "https://us.cloud.langfuse.com")
+
     def test_contextvar_and_otel_bridge_emission(self):
         env = {
             "LANGFUSE_PUBLIC_KEY": "pk-test",
