@@ -26,20 +26,46 @@ import logging
 import asyncio
 import time
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Dict, Generator, Optional
 
 logger = logging.getLogger("BankCompliance-Langfuse")
 
-# ── Lazy Langfuse Client ──────────────────────────────────────────────────────
+# ── Lazy Langfuse Client & Per-Request Async Context ─────────────────────────
 _langfuse_client = None
 _langfuse_enabled = False
+_langfuse_initialized = False
+_current_trace: ContextVar[Optional[Any]] = ContextVar("bankc_langfuse_trace", default=None)
+
+
+def get_current_langfuse_trace() -> Optional[Any]:
+    """Return the active Langfuse trace for the current asyncio context, if any."""
+    return _current_trace.get()
+
+
+def reset_langfuse_state() -> None:
+    """Reset cached Langfuse client state (intended for unit testing)."""
+    global _langfuse_client, _langfuse_enabled, _langfuse_initialized
+    _langfuse_client = None
+    _langfuse_enabled = False
+    _langfuse_initialized = False
+
+
+def _is_tracing_enabled_env() -> bool:
+    return os.getenv("LANGFUSE_TRACING_ENABLED", "true").strip().lower() in ("true", "1", "yes")
 
 
 def _init_langfuse():
     """Initialise Langfuse client once from environment variables.
-    Returns None silently if credentials are absent (graceful no-op).
+    Returns None silently if disabled or credentials are absent (graceful no-op).
     """
-    global _langfuse_client, _langfuse_enabled
+    global _langfuse_client, _langfuse_enabled, _langfuse_initialized
+    _langfuse_initialized = True
+
+    if not _is_tracing_enabled_env():
+        logger.info("LANGFUSE_TRACING_ENABLED is false — LLM tracing disabled.")
+        _langfuse_enabled = False
+        return None
 
     public_key = os.getenv("LANGFUSE_PUBLIC_KEY", "")
     secret_key = os.getenv("LANGFUSE_SECRET_KEY", "")
@@ -73,7 +99,7 @@ def _init_langfuse():
 def get_langfuse():
     """Return (possibly cached) Langfuse client, or None if unavailable."""
     global _langfuse_client
-    if _langfuse_client is None:
+    if not _langfuse_initialized:
         _init_langfuse()
     return _langfuse_client
 
@@ -86,13 +112,15 @@ def langfuse_trace(
     session_id: str = "default",
     user_id: Optional[str] = None,
     metadata: Optional[Dict[str, Any]] = None,
+    input_data: Optional[Any] = None,
 ) -> Generator:
     """
     Context manager that creates a Langfuse top-level trace for one
-    end-to-end compliance query. Yields the trace object (or None).
+    end-to-end compliance query and binds it to the async ContextVar.
+    Yields the trace object (or None).
 
     Usage:
-        with langfuse_trace("compliance-query", session_id=sid) as trace:
+        with langfuse_trace("compliance-query", session_id=sid, input_data=q) as trace:
             ...
     """
     lf = get_langfuse()
@@ -100,19 +128,24 @@ def langfuse_trace(
 
     try:
         if lf and _langfuse_enabled:
-            trace_obj = lf.trace(
-                name=name,
-                session_id=session_id,
-                user_id=user_id,
-                metadata=metadata or {},
-            )
+            trace_kwargs: Dict[str, Any] = {
+                "name": name,
+                "session_id": session_id,
+                "user_id": user_id,
+                "metadata": metadata or {},
+            }
+            if input_data is not None:
+                trace_kwargs["input"] = input_data
+            trace_obj = lf.trace(**trace_kwargs)
     except Exception as exc:
         logger.debug("Langfuse trace creation failed: %s", exc)
 
+    token = _current_trace.set(trace_obj)
     try:
         yield trace_obj
     finally:
-        # Flush is async-safe — ignore all errors
+        _current_trace.reset(token)
+        # Flush is non-blocking/fail-open — ignore all errors
         try:
             if lf and _langfuse_enabled:
                 lf.flush()
@@ -120,10 +153,32 @@ def langfuse_trace(
             pass
 
 
+def langfuse_update_trace(
+    trace: Optional[Any] = None,
+    output: Optional[Any] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Safely updates output/metadata on a trace (defaults to active ContextVar trace)."""
+    active_trace = trace if trace is not None else get_current_langfuse_trace()
+    if active_trace is None or not _langfuse_enabled:
+        return
+
+    try:
+        update_kwargs: Dict[str, Any] = {}
+        if output is not None:
+            update_kwargs["output"] = output
+        if metadata is not None:
+            update_kwargs["metadata"] = metadata
+        if update_kwargs:
+            active_trace.update(**update_kwargs)
+    except Exception as exc:
+        logger.debug("Langfuse trace update failed: %s", exc)
+
+
 # ── Span-Level Helper ─────────────────────────────────────────────────────────
 
 def langfuse_span(
-    trace,
+    trace: Optional[Any],
     name: str,
     agent_name: str,
     model: str = "gemini-2.0-flash",
@@ -134,19 +189,11 @@ def langfuse_span(
 ):
     """
     Records a single agent span within an existing Langfuse trace.
+    Falls back to the active ContextVar trace if `trace` is None.
     All errors are silently swallowed — observability MUST NOT break queries.
-
-    Args:
-        trace:       Langfuse trace object (or None → no-op)
-        name:        Span operation name (e.g. "intent_decomposition")
-        agent_name:  Agent label (e.g. "SupervisorAgent")
-        model:       LLM model name used in this span
-        input_data:  Input passed to the agent (dict or str)
-        output_data: Output produced by the agent (dict or str)
-        metadata:    Additional key-value metadata dict
-        latency_ms:  Measured latency in milliseconds
     """
-    if trace is None or not _langfuse_enabled:
+    active_trace = trace if trace is not None else get_current_langfuse_trace()
+    if active_trace is None or not _langfuse_enabled:
         return
 
     try:
@@ -158,7 +205,7 @@ def langfuse_span(
         if latency_ms is not None:
             span_meta["duration_ms"] = round(latency_ms, 2)
 
-        trace.span(
+        active_trace.span(
             name=name,
             input=input_data,
             output=output_data,
@@ -171,7 +218,7 @@ def langfuse_span(
 # ── LLM Generation Span Helper ────────────────────────────────────────────────
 
 def langfuse_generation(
-    trace,
+    trace: Optional[Any],
     name: str,
     model: str,
     prompt: str,
@@ -182,9 +229,11 @@ def langfuse_generation(
 ):
     """
     Records an LLM generation event within a Langfuse trace.
+    Falls back to the active ContextVar trace if `trace` is None.
     Used in SynthesizerAgent to track model calls, token usage, and cost.
     """
-    if trace is None or not _langfuse_enabled:
+    active_trace = trace if trace is not None else get_current_langfuse_trace()
+    if active_trace is None or not _langfuse_enabled:
         return
 
     try:
@@ -194,13 +243,13 @@ def langfuse_generation(
         if completion_tokens is not None:
             usage["output"] = completion_tokens
 
-        trace.generation(
+        active_trace.generation(
             name=name,
             model=model,
             input=prompt,
             output=completion,
             usage=usage if usage else None,
-            metadata={"duration_ms": round(latency_ms, 2)} if latency_ms else None,
+            metadata={"duration_ms": round(latency_ms, 2)} if latency_ms is not None else None,
         )
     except Exception as exc:
         logger.debug("Langfuse generation recording failed: %s", exc)

@@ -89,3 +89,5 @@ secrets:
   openaiKey: ""
   geminiApiKey: ""
   groqApiKey: ""
+  langfusePublicKey: ""
+  langfuseSecretKey: ""
