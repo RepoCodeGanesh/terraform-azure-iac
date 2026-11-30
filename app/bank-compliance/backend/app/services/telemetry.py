@@ -24,9 +24,21 @@ import os
 import logging
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
-from typing import Any, Dict, Generator, Optional
+from typing import Any, Dict, Generator, Optional, Tuple
 
 logger = logging.getLogger("BankCompliance-Langfuse")
+
+# Verified per-token USD rates matching LiteLLM /model/info registry (fallback when response header omitted)
+_MODEL_TOKEN_COSTS_USD: Dict[str, Tuple[float, float]] = {
+    "gpt-oss-120b": (1.5e-07, 6.0e-07),
+    "groq-llama-70b": (1.5e-07, 6.0e-07),
+    "gpt-oss-20b": (7.5e-08, 3.0e-07),
+    "groq-llama-8b": (7.5e-08, 3.0e-07),
+    "gpt-5.4-nano": (2.0e-07, 1.25e-06),
+    "gemini-2.0-flash": (0.0, 0.0),
+    "qwen2.5": (0.0, 0.0),
+    "private-slm": (0.0, 0.0),
+}
 
 # ── Lazy Langfuse Client & Per-Request Async Context ─────────────────────────
 _langfuse_client = None
@@ -201,7 +213,127 @@ def langfuse_update_trace(
         logger.debug("Langfuse trace update failed: %s", exc)
 
 
-# ── Live Timed Span Context Manager (for Agent Waterfall) ─────────────────────
+def extract_litellm_cost_header(headers: Any) -> Optional[float]:
+    """Safely extracts the USD cost reported by LiteLLM's x-litellm-response-cost header."""
+    if headers is None:
+        return None
+    try:
+        raw = headers.get("x-litellm-response-cost") or headers.get("X-LiteLLM-Response-Cost")
+        if raw is None or str(raw).strip().lower() in ("", "none", "null"):
+            return None
+        val = float(raw)
+        return val if val >= 0.0 else None
+    except Exception:
+        return None
+
+
+def _lookup_token_rates(model_name: Optional[str]) -> Optional[Tuple[float, float]]:
+    if not model_name:
+        return None
+    normalized = model_name.lower()
+    for pattern, rates in _MODEL_TOKEN_COSTS_USD.items():
+        if pattern in normalized:
+            return rates
+    return None
+
+
+def compute_cost_details(
+    model_name: Optional[str],
+    prompt_tokens: Optional[int] = None,
+    completion_tokens: Optional[int] = None,
+    total_cost_override: Optional[float] = None,
+) -> Optional[Dict[str, float]]:
+    """Computes Langfuse v5 cost_details ({input, output, total} in USD)."""
+    pt = int(prompt_tokens) if prompt_tokens is not None else 0
+    ct = int(completion_tokens) if completion_tokens is not None else 0
+    rates = _lookup_token_rates(model_name)
+
+    if total_cost_override is not None and total_cost_override >= 0.0:
+        total_cost = round(float(total_cost_override), 10)
+        if rates and (pt > 0 or ct > 0):
+            raw_in = pt * rates[0]
+            raw_out = ct * rates[1]
+            raw_sum = raw_in + raw_out
+            if raw_sum > 0:
+                scale = total_cost / raw_sum
+                in_cost = round(raw_in * scale, 10)
+                out_cost = round(max(0.0, total_cost - in_cost), 10)
+                return {"input": in_cost, "output": out_cost, "total": total_cost}
+        return {"total": total_cost}
+
+    if rates and (pt > 0 or ct > 0 or rates == (0.0, 0.0)):
+        in_cost = round(pt * rates[0], 10)
+        out_cost = round(ct * rates[1], 10)
+        return {"input": in_cost, "output": out_cost, "total": round(in_cost + out_cost, 10)}
+    return None
+
+
+def _end_observation_with_duration(obs: Any, latency_ms: Optional[float]) -> None:
+    """Ends an explicit start_observation() handle, preserving elapsed latency if provided."""
+    if latency_ms is not None and latency_ms > 0:
+        try:
+            otel_span = getattr(obs, "_otel_span", None)
+            start_ns = getattr(otel_span, "start_time", None)
+            if isinstance(start_ns, (int, float)):
+                obs.end(end_time=int(start_ns) + int(float(latency_ms) * 1_000_000))
+                return
+        except Exception:
+            pass
+    obs.end()
+
+
+def langfuse_get_trace_id(trace: Optional[Any] = None) -> Optional[str]:
+    """Returns the 32-char OTel/Langfuse trace ID for the active root observation, if any."""
+    active_trace = trace if trace is not None else get_current_langfuse_trace()
+    if active_trace is None:
+        return None
+    trace_id = getattr(active_trace, "trace_id", None)
+    return str(trace_id) if trace_id else None
+
+
+def langfuse_score_trace(
+    name: str,
+    value: Any,
+    data_type: str = "NUMERIC",
+    comment: Optional[str] = None,
+    trace: Optional[Any] = None,
+    trace_id: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> bool:
+    """Records a quality, evaluation, or user-feedback score in Langfuse v5."""
+    lf = get_langfuse()
+    if not (lf and _langfuse_enabled):
+        return False
+
+    try:
+        active_trace = trace if trace is not None else get_current_langfuse_trace()
+        score_kwargs: Dict[str, Any] = {
+            "name": name,
+            "value": value,
+            "data_type": data_type,
+        }
+        if comment:
+            score_kwargs["comment"] = str(comment)[:500]
+        if metadata:
+            score_kwargs["metadata"] = metadata
+
+        if active_trace is not None and (
+            trace_id is None or getattr(active_trace, "trace_id", None) == trace_id
+        ) and hasattr(active_trace, "score_trace"):
+            active_trace.score_trace(**score_kwargs)
+            return True
+
+        resolved_trace_id = trace_id or langfuse_get_trace_id(active_trace)
+        if resolved_trace_id and hasattr(lf, "create_score"):
+            lf.create_score(trace_id=resolved_trace_id, **score_kwargs)
+            lf.flush()
+            return True
+    except Exception as exc:
+        logger.debug("Langfuse score creation failed for '%s': %s", name, exc)
+    return False
+
+
+# ── Live Timed Span / Generation Context Manager ─────────────────────────────
 
 @contextmanager
 def langfuse_observation(
@@ -210,6 +342,7 @@ def langfuse_observation(
     model: Optional[str] = None,
     as_type: str = "span",
     metadata: Optional[Dict[str, Any]] = None,
+    input_data: Optional[Any] = None,
 ) -> Generator[Optional[Any], None, None]:
     """
     Opens a timed child observation attached to the current OTel/Langfuse context.
@@ -235,6 +368,8 @@ def langfuse_observation(
                 "name": name,
                 "metadata": obs_meta,
             }
+            if input_data is not None:
+                obs_kwargs["input"] = input_data
             if as_type == "generation" and model:
                 obs_kwargs["model"] = model
             obs = stack.enter_context(lf.start_as_current_observation(**obs_kwargs))
@@ -242,6 +377,77 @@ def langfuse_observation(
             logger.debug("Langfuse observation start failed for '%s': %s", name, exc)
             obs = None
         yield obs
+
+
+def _build_usage_details(
+    prompt_tokens: Optional[int] = None,
+    completion_tokens: Optional[int] = None,
+    usage: Optional[Dict[str, Any]] = None,
+) -> Dict[str, int]:
+    """Normalizes OpenAI/LiteLLM token usage dicts into Langfuse usage_details."""
+    usage_dict = usage or {}
+    pt = prompt_tokens if prompt_tokens is not None else usage_dict.get("prompt_tokens")
+    ct = completion_tokens if completion_tokens is not None else usage_dict.get("completion_tokens")
+    details: Dict[str, int] = {}
+    if pt is not None:
+        details["input"] = int(pt)
+    if ct is not None:
+        details["output"] = int(ct)
+    if pt is not None and ct is not None:
+        details["total"] = int(pt) + int(ct)
+    return details
+
+
+def finalize_generation_observation(
+    obs: Optional[Any],
+    *,
+    model: str,
+    prompt: Optional[Any] = None,
+    completion: Optional[Any] = None,
+    usage: Optional[Dict[str, Any]] = None,
+    response_headers: Any = None,
+    started_at: Optional[float] = None,
+    latency_ms: Optional[float] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Updates a live generation observation with final model, tokens, USD cost, and IO."""
+    if obs is None or not _langfuse_enabled:
+        return
+    try:
+        import time
+
+        usage_details = _build_usage_details(usage=usage)
+        cost_header = extract_litellm_cost_header(response_headers)
+        cost_details = compute_cost_details(
+            model_name=model,
+            prompt_tokens=usage_details.get("input"),
+            completion_tokens=usage_details.get("output"),
+            total_cost_override=cost_header,
+        )
+        resolved_latency_ms = latency_ms
+        if resolved_latency_ms is None and started_at is not None:
+            resolved_latency_ms = (time.time() - started_at) * 1000.0
+
+        update_kwargs: Dict[str, Any] = {"model": model}
+        if prompt is not None:
+            update_kwargs["input"] = prompt
+        if completion is not None:
+            update_kwargs["output"] = completion
+        if usage_details:
+            update_kwargs["usage_details"] = usage_details
+        if cost_details:
+            update_kwargs["cost_details"] = cost_details
+
+        obs_meta: Dict[str, Any] = dict(metadata or {})
+        obs_meta["model"] = model
+        if resolved_latency_ms is not None:
+            obs_meta["duration_ms"] = round(float(resolved_latency_ms), 2)
+        if obs_meta:
+            update_kwargs["metadata"] = obs_meta
+
+        obs.update(**update_kwargs)
+    except Exception as exc:
+        logger.debug("Langfuse generation update failed: %s", exc)
 
 
 # ── Point Span Helper ─────────────────────────────────────────────────────────
@@ -280,7 +486,7 @@ def langfuse_span(
             output=output_data,
             metadata=span_meta,
         )
-        obs.end()
+        _end_observation_with_duration(obs, latency_ms)
     except Exception as exc:
         logger.debug("Langfuse span creation failed for '%s': %s", name, exc)
 
@@ -296,21 +502,27 @@ def langfuse_generation(
     prompt_tokens: Optional[int] = None,
     completion_tokens: Optional[int] = None,
     latency_ms: Optional[float] = None,
+    cost_override: Optional[float] = None,
 ) -> None:
     """
     Records an LLM generation observation within the active Langfuse trace.
-    Captures model, prompt/completion, normalized usage_details, and latency.
+    Captures model, prompt/completion, normalized usage_details, USD cost_details, and latency.
     """
     active_trace = trace if trace is not None else get_current_langfuse_trace()
     if active_trace is None or not _langfuse_enabled:
         return
 
     try:
-        usage_details: Dict[str, int] = {}
-        if prompt_tokens is not None:
-            usage_details["input"] = int(prompt_tokens)
-        if completion_tokens is not None:
-            usage_details["output"] = int(completion_tokens)
+        usage_details = _build_usage_details(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+        )
+        cost_details = compute_cost_details(
+            model_name=model,
+            prompt_tokens=usage_details.get("input"),
+            completion_tokens=usage_details.get("output"),
+            total_cost_override=cost_override,
+        )
 
         gen_kwargs: Dict[str, Any] = {
             "as_type": "generation",
@@ -321,10 +533,12 @@ def langfuse_generation(
         }
         if usage_details:
             gen_kwargs["usage_details"] = usage_details
+        if cost_details:
+            gen_kwargs["cost_details"] = cost_details
         if latency_ms is not None:
             gen_kwargs["metadata"] = {"duration_ms": round(latency_ms, 2)}
 
         gen = active_trace.start_observation(**gen_kwargs)
-        gen.end()
+        _end_observation_with_duration(gen, latency_ms)
     except Exception as exc:
         logger.debug("Langfuse generation recording failed: %s", exc)

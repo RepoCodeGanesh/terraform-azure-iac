@@ -86,6 +86,7 @@ class QueryResponse(BaseModel):
     cached: bool = False
     latency_ms: float = 0.0
     corpus_version: str = CURRENT_CORPUS_VERSION
+    trace_id: Optional[str] = None
 
 def _format_citations(raw_citations: List[Dict[str, Any]]) -> List["Citation"]:
     """Converts raw agent citation dicts into validated Citation response models."""
@@ -184,7 +185,8 @@ async def query_compliance(request: QueryRequest):
         model_used=model_used,
         cached=False,
         latency_ms=latency,
-        corpus_version=CURRENT_CORPUS_VERSION
+        corpus_version=CURRENT_CORPUS_VERSION,
+        trace_id=agent_output.get("trace_id"),
     )
 
 @router.post("/compliance/query/v2", response_model=QueryResponse)
@@ -282,7 +284,8 @@ async def query_compliance_v2(request: QueryRequest):
         model_used=model_used,
         cached=False,
         latency_ms=latency,
-        corpus_version=CURRENT_CORPUS_VERSION
+        corpus_version=CURRENT_CORPUS_VERSION,
+        trace_id=agent_output.get("trace_id"),
     )
 
 @router.get("/compliance/circulars")
@@ -655,3 +658,31 @@ async def traverse_graph(item_id: str):
         
     expanded = graph.expand_context(item_id)
     return expanded
+
+
+class FeedbackRequest(BaseModel):
+    trace_id: str
+    score: float
+    name: str = "user_feedback"
+    comment: Optional[str] = None
+
+
+@router.post("/compliance/feedback", tags=["Observability & Feedback"])
+async def submit_compliance_feedback(req: FeedbackRequest):
+    """Records human feedback / quality score against a Langfuse trace ID."""
+    from app.services.telemetry import langfuse_score_trace
+
+    clamped_score = round(max(0.0, min(1.0, float(req.score))), 4)
+    recorded = langfuse_score_trace(
+        name=req.name or "user_feedback",
+        value=clamped_score,
+        data_type="NUMERIC",
+        comment=req.comment,
+        trace_id=req.trace_id,
+    )
+    return {
+        "status": "recorded" if recorded else "queued_noop",
+        "trace_id": req.trace_id,
+        "name": req.name or "user_feedback",
+        "score": clamped_score,
+    }

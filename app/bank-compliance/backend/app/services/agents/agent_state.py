@@ -36,6 +36,7 @@ class AgentExecutionState(TypedDict):
     # Auditor / Reflection outputs (Gemini 2.0 Flash-Thinking)
     audit_passed: bool
     audit_feedback: List[str]
+    audit_confidence: Optional[float]
     iteration_count: int
     
     # Final Synthesizer output (Gemini 2.0 Flash / Azure OpenAI Fallback)

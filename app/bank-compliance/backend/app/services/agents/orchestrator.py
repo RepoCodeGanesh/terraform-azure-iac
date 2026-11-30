@@ -13,8 +13,11 @@ from typing import Dict, Any, List, Optional
 from app.core.config import settings
 from app.core.telemetry import trace_agent_span
 from app.services.telemetry import (
+    finalize_generation_observation,
+    langfuse_get_trace_id,
+    langfuse_observation,
+    langfuse_score_trace,
     langfuse_trace,
-    langfuse_generation,
     langfuse_update_trace,
 )
 from app.services.agents.agent_state import AgentExecutionState
@@ -109,42 +112,76 @@ def _finalize_traced_response(
     trace: Optional[Any],
     result: Dict[str, Any],
     intent: Optional[str] = None,
+    audit_passed: Optional[bool] = None,
+    audit_confidence: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Updates active Langfuse trace output/metadata before returning orchestrator result."""
+    """Updates active Langfuse trace IO/metadata, attaches trace_id, and records quality scores."""
+    trace_id = langfuse_get_trace_id(trace)
+    if trace_id and "trace_id" not in result:
+        result["trace_id"] = trace_id
+
+    citations_count = len(result.get("citations", []))
     metadata: Dict[str, Any] = {
         "model_used": result.get("model_used"),
-        "citations_count": len(result.get("citations", [])),
+        "citations_count": citations_count,
     }
     if intent is not None:
         metadata["intent"] = intent
+    if audit_confidence is not None:
+        metadata["audit_confidence"] = round(float(audit_confidence), 4)
     langfuse_update_trace(trace=trace, output=result.get("answer"), metadata=metadata)
+
+    if intent == "compliance_query":
+        has_citations = citations_count > 0
+        verified_ok = bool(audit_passed) if audit_passed is not None else has_citations
+        conf_score = (
+            float(audit_confidence)
+            if audit_confidence is not None
+            else (0.9 if has_citations else 0.0)
+        )
+        langfuse_score_trace(
+            name="citation_verified",
+            value=1 if (verified_ok and has_citations) else 0,
+            data_type="BOOLEAN",
+            comment=f"Verified citations: {citations_count}",
+            trace=trace,
+        )
+        langfuse_score_trace(
+            name="audit_confidence",
+            value=round(max(0.0, min(1.0, conf_score)), 4),
+            data_type="NUMERIC",
+            comment=f"Model: {result.get('model_used')}",
+            trace=trace,
+        )
+    elif intent == "abstain":
+        langfuse_score_trace(
+            name="citation_verified",
+            value=0,
+            data_type="BOOLEAN",
+            comment="Abstained: insufficient verified statutory clauses",
+            trace=trace,
+        )
+        langfuse_score_trace(
+            name="audit_confidence",
+            value=0.0,
+            data_type="NUMERIC",
+            comment="Deterministic abstention triggered",
+            trace=trace,
+        )
+    elif intent == "out_of_scope":
+        langfuse_score_trace(
+            name="guardrail_blocked",
+            value=1,
+            data_type="BOOLEAN",
+            comment="Out-of-scope query blocked by Domain Centroid Sieve",
+            trace=trace,
+        )
+
     return result
 
 
 class MultiAgentOrchestrator:
     """State Graph Runner coordinating all micro-agents."""
-
-    @staticmethod
-    def _record_llm_generation(
-        model_name: str,
-        prompt: str,
-        completion: str,
-        usage: Optional[Dict[str, Any]],
-        started_at: float,
-    ) -> None:
-        """Records LLM token consumption and latency in the active Langfuse trace."""
-        usage_dict = usage or {}
-        latency_ms = (time.time() - started_at) * 1000.0
-        langfuse_generation(
-            trace=None,
-            name="synthesizer_llm_call",
-            model=model_name,
-            prompt=prompt,
-            completion=completion,
-            prompt_tokens=usage_dict.get("prompt_tokens"),
-            completion_tokens=usage_dict.get("completion_tokens"),
-            latency_ms=latency_ms,
-        )
 
     @staticmethod
     async def run(
@@ -191,6 +228,7 @@ class MultiAgentOrchestrator:
                 "retrieved_evidence": [],
                 "audit_passed": False,
                 "audit_feedback": [],
+                "audit_confidence": 0.0,
                 "iteration_count": 0,
                 "final_answer": "",
                 "citations": [],
@@ -291,6 +329,8 @@ class MultiAgentOrchestrator:
                     "model_used": model_used,
                 },
                 intent=state.get("intent"),
+                audit_passed=state.get("audit_passed"),
+                audit_confidence=state.get("audit_confidence"),
             )
 
     @staticmethod
@@ -336,35 +376,46 @@ class MultiAgentOrchestrator:
                         "temperature": 0.1,
                         "max_completion_tokens": 512 if m == "private-slm" else 1024
                     }
-                    async with httpx.AsyncClient(timeout=25.0) as client:
-                        resp = await client.post(
-                            f"{litellm_url}/chat/completions",
-                            json=payload,
-                            headers={"Authorization": f"Bearer {api_key}"}
-                        )
-                        if resp.status_code == 400:
-                            # Retry with max_tokens if max_completion_tokens is unsupported by model
-                            payload.pop("max_completion_tokens", None)
-                            payload["max_tokens"] = 1024
+                    with langfuse_observation(
+                        name="synthesizer_llm_call",
+                        agent_name="SynthesizerAgent",
+                        model=m,
+                        as_type="generation",
+                        input_data=user_content,
+                    ) as gen:
+                        async with httpx.AsyncClient(timeout=25.0) as client:
                             resp = await client.post(
                                 f"{litellm_url}/chat/completions",
                                 json=payload,
                                 headers={"Authorization": f"Bearer {api_key}"}
                             )
-                        if resp.status_code == 200:
-                            data = resp.json()
-                            answer = data["choices"][0]["message"]["content"]
-                            model_ret = data.get("model", m)
-                            if m == "private-slm" or "qwen" in model_ret.lower():
-                                model_ret = "qwen2.5:0.5b (sovereign-slm)"
-                            MultiAgentOrchestrator._record_llm_generation(
-                                model_ret,
-                                user_content,
-                                answer,
-                                data.get("usage"),
-                                call_start,
-                            )
-                            return answer, model_ret
+                            if resp.status_code == 400:
+                                # Retry with max_tokens if max_completion_tokens is unsupported by model
+                                payload.pop("max_completion_tokens", None)
+                                payload["max_tokens"] = 1024
+                                resp = await client.post(
+                                    f"{litellm_url}/chat/completions",
+                                    json=payload,
+                                    headers={"Authorization": f"Bearer {api_key}"}
+                                )
+                            if resp.status_code == 200:
+                                data = resp.json()
+                                answer = data["choices"][0]["message"]["content"]
+                                model_ret = data.get("model", m)
+                                if m == "private-slm" or "qwen" in model_ret.lower():
+                                    model_ret = "qwen2.5:0.5b (sovereign-slm)"
+                                finalize_generation_observation(
+                                    gen,
+                                    model=model_ret,
+                                    prompt=user_content,
+                                    completion=answer,
+                                    usage=data.get("usage"),
+                                    response_headers=getattr(resp, "headers", None),
+                                    started_at=call_start,
+                                )
+                                return answer, model_ret
+                            if gen is not None:
+                                gen.update(level="WARNING", status_message=f"HTTP {resp.status_code} fallback")
                 except Exception as ex:
                     logger.debug("LiteLLM attempt on %s failed: %s", m, ex)
 
@@ -381,24 +432,35 @@ class MultiAgentOrchestrator:
                         "max_completion_tokens": 1024,
                         "temperature": 0.1
                     }
-                    async with httpx.AsyncClient(timeout=25.0) as client:
-                        resp = await client.post(
-                            azure_url,
-                            json=payload,
-                            headers={"api-key": azure_key, "Content-Type": "application/json"}
-                        )
-                        if resp.status_code == 200:
-                            data = resp.json()
-                            answer = data["choices"][0]["message"]["content"]
-                            model_ret = "azure-openai-direct (gpt-5.4-nano)"
-                            MultiAgentOrchestrator._record_llm_generation(
-                                model_ret,
-                                user_content,
-                                answer,
-                                data.get("usage"),
-                                call_start,
+                    with langfuse_observation(
+                        name="synthesizer_llm_call",
+                        agent_name="SynthesizerAgent",
+                        model="azure-openai-direct (gpt-5.4-nano)",
+                        as_type="generation",
+                        input_data=user_content,
+                    ) as gen:
+                        async with httpx.AsyncClient(timeout=25.0) as client:
+                            resp = await client.post(
+                                azure_url,
+                                json=payload,
+                                headers={"api-key": azure_key, "Content-Type": "application/json"}
                             )
-                            return answer, model_ret
+                            if resp.status_code == 200:
+                                data = resp.json()
+                                answer = data["choices"][0]["message"]["content"]
+                                model_ret = "azure-openai-direct (gpt-5.4-nano)"
+                                finalize_generation_observation(
+                                    gen,
+                                    model=model_ret,
+                                    prompt=user_content,
+                                    completion=answer,
+                                    usage=data.get("usage"),
+                                    response_headers=getattr(resp, "headers", None),
+                                    started_at=call_start,
+                                )
+                                return answer, model_ret
+                            if gen is not None:
+                                gen.update(level="WARNING", status_message=f"HTTP {resp.status_code} fallback")
                 except Exception as direct_ex:
                     logger.warning("Direct Azure OpenAI call failed: %s", direct_ex)
 
