@@ -73,27 +73,23 @@ class GenAISpan:
             "events_count": len(self.events)
         }
 
-def _emit_langfuse_span(span: GenAISpan) -> None:
-    """Bridge closed GenAISpan telemetry to the active Langfuse request trace if enabled."""
+def _finalize_langfuse_observation(lf_obs: Optional[Any], span: GenAISpan) -> None:
+    """Updates a live Langfuse child observation with final span IO and attributes."""
+    if lf_obs is None:
+        return
     try:
-        from app.services.telemetry import get_current_langfuse_trace, langfuse_span
-
-        active_trace = get_current_langfuse_trace()
-        if active_trace is None:
-            return
-
-        langfuse_span(
-            trace=active_trace,
-            name=span.operation_name,
-            agent_name=span.agent_name,
-            model=span.model_name,
-            input_data=span.attributes.get("gen_ai.input"),
-            output_data=span.attributes.get("gen_ai.output"),
-            metadata=span.attributes,
-            latency_ms=span.duration_ms,
+        lf_obs.update(
+            input=span.attributes.get("gen_ai.input"),
+            output=span.attributes.get("gen_ai.output"),
+            metadata={
+                "agent": span.agent_name,
+                "model": span.model_name,
+                "duration_ms": span.duration_ms,
+                **span.attributes,
+            },
         )
     except Exception as exc:
-        logger.debug("Langfuse span bridge skipped: %s", exc)
+        logger.debug("Langfuse observation update skipped: %s", exc)
 
 
 @contextmanager
@@ -102,13 +98,32 @@ def trace_agent_span(
     agent_name: str,
     model_name: Optional[str] = None
 ) -> Generator[GenAISpan, None, None]:
-    """Context manager for tracing individual agent operations."""
+    """Context manager for tracing individual agent operations across OTel and Langfuse."""
     span = GenAISpan(operation_name, agent_name, model_name)
     try:
-        yield span
-        span.end(status="OK")
-    except Exception as e:
-        span.end(status="ERROR", error=str(e))
-        raise
-    finally:
-        _emit_langfuse_span(span)
+        from app.services.telemetry import langfuse_observation
+    except Exception:
+        langfuse_observation = None
+
+    if langfuse_observation is not None:
+        with langfuse_observation(
+            name=operation_name,
+            agent_name=agent_name,
+            model=span.model_name,
+            as_type="span",
+        ) as lf_obs:
+            try:
+                yield span
+                span.end(status="OK")
+            except Exception as e:
+                span.end(status="ERROR", error=str(e))
+                raise
+            finally:
+                _finalize_langfuse_observation(lf_obs, span)
+    else:
+        try:
+            yield span
+            span.end(status="OK")
+        except Exception as e:
+            span.end(status="ERROR", error=str(e))
+            raise
