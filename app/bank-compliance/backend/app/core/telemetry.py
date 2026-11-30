@@ -73,6 +73,29 @@ class GenAISpan:
             "events_count": len(self.events)
         }
 
+def _emit_langfuse_span(span: GenAISpan) -> None:
+    """Bridge closed GenAISpan telemetry to the active Langfuse request trace if enabled."""
+    try:
+        from app.services.telemetry import get_current_langfuse_trace, langfuse_span
+
+        active_trace = get_current_langfuse_trace()
+        if active_trace is None:
+            return
+
+        langfuse_span(
+            trace=active_trace,
+            name=span.operation_name,
+            agent_name=span.agent_name,
+            model=span.model_name,
+            input_data=span.attributes.get("gen_ai.input"),
+            output_data=span.attributes.get("gen_ai.output"),
+            metadata=span.attributes,
+            latency_ms=span.duration_ms,
+        )
+    except Exception as exc:
+        logger.debug("Langfuse span bridge skipped: %s", exc)
+
+
 @contextmanager
 def trace_agent_span(
     operation_name: str,
@@ -87,3 +110,5 @@ def trace_agent_span(
     except Exception as e:
         span.end(status="ERROR", error=str(e))
         raise
+    finally:
+        _emit_langfuse_span(span)

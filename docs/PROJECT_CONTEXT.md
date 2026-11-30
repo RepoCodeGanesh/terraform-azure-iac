@@ -221,7 +221,7 @@ The following capabilities were added as part of the LLMOps Skill Bridge to qual
 | **S3 — Trivy CVE Scanning** | CI/CD container image security scan → GitHub Code Scanning | `.github/workflows/app-bank-compliance.yml` |
 | **S1 — Pod Security Context** | CIS K8s: non-root, drop ALL caps, no escalation | `k8s/backend-deployment.yaml` |
 | **O2 — Azure Monitor KQL Workbook** | 4-panel: Request Rate, Latency P50/P95/P99, Qdrant, Pod Timeline | `platform/shared-services/observability.tf` |
-| **O1 — Langfuse LLM Tracing** | Per-agent waterfall traces (50k free/month, graceful no-op if keys absent) | `backend/app/services/telemetry.py` |
+| **O1 — Langfuse LLM Tracing** | Per-agent waterfall traces (50k free/month, graceful no-op if keys absent) | `backend/app/services/telemetry.py`, `core/telemetry.py`, `orchestrator.py`, `orchestrator_v2.py`, `chart/templates/langfuse-secret.yaml` |
 | **A3 — Ollama SLM initContainer** | `qwen2.5:0.5b` pre-pulled via initContainer; sub-second inference post-init | `k8s/inference/private-slm-deployment.yaml` |
 | **G2 — Token Budget Circuit Breaker** | In-memory daily token counter; auto-resets UTC midnight | `backend/app/services/agents/orchestrator.py` |
 | **A2 — FastMCP Server** | Helm-managed internal SSE server; backend proxies RBI tools over MCP and CI/CD smoke-tests calls and resource use | `backend/app/services/mcp_server.py`, `chart/templates/mcp-server.yaml` |

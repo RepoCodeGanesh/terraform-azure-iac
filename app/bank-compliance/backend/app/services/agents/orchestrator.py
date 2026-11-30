@@ -12,6 +12,11 @@ import logging
 from typing import Dict, Any, List, Optional
 from app.core.config import settings
 from app.core.telemetry import trace_agent_span
+from app.services.telemetry import (
+    langfuse_trace,
+    langfuse_generation,
+    langfuse_update_trace,
+)
 from app.services.agents.agent_state import AgentExecutionState
 from app.services.agents.supervisor_agent import SupervisorAgent
 from app.services.agents.retriever_agent import RetrieverAgent
@@ -100,8 +105,46 @@ I provide legally auditable, citation-backed interpretations across:
 Ask a specific regulatory question below or select from the suggested compliance topics!
 """
 
+def _finalize_traced_response(
+    trace: Optional[Any],
+    result: Dict[str, Any],
+    intent: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Updates active Langfuse trace output/metadata before returning orchestrator result."""
+    metadata: Dict[str, Any] = {
+        "model_used": result.get("model_used"),
+        "citations_count": len(result.get("citations", [])),
+    }
+    if intent is not None:
+        metadata["intent"] = intent
+    langfuse_update_trace(trace=trace, output=result.get("answer"), metadata=metadata)
+    return result
+
+
 class MultiAgentOrchestrator:
     """State Graph Runner coordinating all micro-agents."""
+
+    @staticmethod
+    def _record_llm_generation(
+        model_name: str,
+        prompt: str,
+        completion: str,
+        usage: Optional[Dict[str, Any]],
+        started_at: float,
+    ) -> None:
+        """Records LLM token consumption and latency in the active Langfuse trace."""
+        usage_dict = usage or {}
+        latency_ms = (time.time() - started_at) * 1000.0
+        langfuse_generation(
+            trace=None,
+            name="synthesizer_llm_call",
+            model=model_name,
+            prompt=prompt,
+            completion=completion,
+            prompt_tokens=usage_dict.get("prompt_tokens"),
+            completion_tokens=usage_dict.get("completion_tokens"),
+            latency_ms=latency_ms,
+        )
 
     @staticmethod
     async def run(
@@ -112,102 +155,143 @@ class MultiAgentOrchestrator:
         target_model: Optional[str] = None
     ) -> Dict[str, Any]:
 
-        # G2 Token Budget: pre-flight check (~2,000 tokens/query, resets at UTC midnight)
-        if not _check_and_increment_token_budget(estimated_tokens=2000):
-            return {
-                "answer": TOKEN_BUDGET_EXCEEDED_RESPONSE,
+        with langfuse_trace(
+            name="compliance-query",
+            session_id=session_id,
+            user_id=department,
+            input_data=sanitized_query,
+            metadata={
+                "orchestrator": "v1",
+                "department": department,
+                "target_model": target_model,
+            },
+        ) as trace:
+            # G2 Token Budget: pre-flight check (~2,000 tokens/query, resets at UTC midnight)
+            if not _check_and_increment_token_budget(estimated_tokens=2000):
+                return _finalize_traced_response(
+                    trace,
+                    {
+                        "answer": TOKEN_BUDGET_EXCEEDED_RESPONSE,
+                        "citations": [],
+                        "suggested_queries": [],
+                        "model_used": "token-budget-circuit-breaker",
+                    },
+                    intent="budget_exceeded",
+                )
+
+            state: AgentExecutionState = {
+                "original_query": sanitized_query,
+                "sanitized_query": sanitized_query,
+                "department": department,
+                "session_id": session_id,
+                "history": history or [],
+                "intent": "compliance_query",
+                "sub_tasks": [],
+                "identified_domains": [],
+                "retrieved_evidence": [],
+                "audit_passed": False,
+                "audit_feedback": [],
+                "iteration_count": 0,
+                "final_answer": "",
                 "citations": [],
-                "suggested_queries": [],
-                "model_used": "token-budget-circuit-breaker"
+                "suggested_followups": [],
+                "model_used": "qwen2.5:0.5b" if target_model == "private-slm" else "gemini-2.0-flash",
+                "target_model": target_model,
             }
 
-        state: AgentExecutionState = {
-            "original_query": sanitized_query,
-            "sanitized_query": sanitized_query,
-            "department": department,
-            "session_id": session_id,
-            "history": history or [],
-            "intent": "compliance_query",
-            "sub_tasks": [],
-            "identified_domains": [],
-            "retrieved_evidence": [],
-            "audit_passed": False,
-            "audit_feedback": [],
-            "iteration_count": 0,
-            "final_answer": "",
-            "citations": [],
-            "suggested_followups": [],
-            "model_used": "qwen2.5:0.5b" if target_model == "private-slm" else "gemini-2.0-flash",
-            "target_model": target_model
-        }
+            # ── Step 1: Supervisor / Planner Agent (Gemini 2.0 Flash-Lite) ────────
+            with trace_agent_span("intent_decomposition", "SupervisorAgent", "gemini-2.0-flash-lite") as span:
+                span.set_attribute("gen_ai.input", sanitized_query)
+                state = await SupervisorAgent.plan(state)
+                intent = state.get("intent", "compliance_query")
+                span.set_attribute("gen_ai.intent", intent)
+                span.set_attribute("gen_ai.output", {"intent": intent, "domains": state.get("identified_domains", [])})
 
-        # ── Step 1: Supervisor / Planner Agent (Gemini 2.0 Flash-Lite) ────────
-        with trace_agent_span("intent_decomposition", "SupervisorAgent", "gemini-2.0-flash-lite") as span:
-            state = await SupervisorAgent.plan(state)
-            span.set_attribute("gen_ai.intent", state.get("intent", "compliance_query"))
+            # ── Fast Path: Conversational Greeting Intent ──────────────────────────
+            if state.get("intent") == "greeting":
+                return _finalize_traced_response(
+                    trace,
+                    {
+                        "answer": GREETING_RESPONSE,
+                        "citations": [],
+                        "suggested_queries": state.get("suggested_followups", []),
+                        "model_used": "conversational-intent-router",
+                    },
+                    intent="greeting",
+                )
 
-        # ── Fast Path: Conversational Greeting Intent ──────────────────────────
-        if state.get("intent") == "greeting":
-            return {
-                "answer": GREETING_RESPONSE,
-                "citations": [],
-                "suggested_queries": state.get("suggested_followups", []),
-                "model_used": "conversational-intent-router"
-            }
+            # ── Fast Path: Out of Scope Intent ─────────────────────────────────────
+            if state.get("intent") == "out_of_scope":
+                return _finalize_traced_response(
+                    trace,
+                    {
+                        "answer": OUT_OF_SCOPE_RESPONSE_TEMPLATE,
+                        "citations": [],
+                        "suggested_queries": state.get("suggested_followups", []),
+                        "model_used": "governance-abstention-shield",
+                    },
+                    intent="out_of_scope",
+                )
 
-        # ── Fast Path: Out of Scope Intent ─────────────────────────────────────
-        if state.get("intent") == "out_of_scope":
-            return {
-                "answer": OUT_OF_SCOPE_RESPONSE_TEMPLATE,
-                "citations": [],
-                "suggested_queries": state.get("suggested_followups", []),
-                "model_used": "governance-abstention-shield"
-            }
+            # ── Step 2 & 3: Parallel Tool Retrieval & Auditor Reflection Loop ───────
+            for iter_num in range(2):
+                with trace_agent_span(f"qdrant_vector_retrieval_iter_{iter_num+1}", "RetrieverAgent") as r_span:
+                    r_span.set_attribute("gen_ai.input", state.get("sub_tasks", [sanitized_query]))
+                    state = await RetrieverAgent.retrieve(state)
+                    retrieved_cnt = len(state.get("retrieved_evidence", []))
+                    r_span.set_attribute("gen_ai.retrieved_count", retrieved_cnt)
+                    r_span.set_attribute("gen_ai.output", f"retrieved {retrieved_cnt} clauses")
 
-        # ── Step 2 & 3: Parallel Tool Retrieval & Auditor Reflection Loop ───────
-        for iter_num in range(2):
-            with trace_agent_span(f"qdrant_vector_retrieval_iter_{iter_num+1}", "RetrieverAgent") as r_span:
-                state = await RetrieverAgent.retrieve(state)
-                r_span.set_attribute("gen_ai.retrieved_count", len(state.get("retrieved_evidence", [])))
+                with trace_agent_span(f"statutory_reflection_iter_{iter_num+1}", "AuditorAgent", "gemini-2.0-flash-thinking") as a_span:
+                    state = await AuditorAgent.audit(state)
+                    audit_passed = state.get("audit_passed", True)
+                    a_span.set_attribute("gen_ai.audit_passed", audit_passed)
+                    a_span.set_attribute("gen_ai.output", "passed" if audit_passed else "retry_retrieve")
 
-            with trace_agent_span(f"statutory_reflection_iter_{iter_num+1}", "AuditorAgent", "gemini-2.0-flash-thinking") as a_span:
-                state = await AuditorAgent.audit(state)
-                a_span.set_attribute("gen_ai.audit_passed", state.get("audit_passed", True))
+                if audit_passed:
+                    break
 
-            if state.get("audit_passed", True):
-                break
+            # ── Step 4: Governance Abstention & Out-of-Scope Shield ─────────────────
+            if should_abstain_query(sanitized_query, state.get("retrieved_evidence", [])):
+                return _finalize_traced_response(
+                    trace,
+                    {
+                        "answer": ABSTAIN_RESPONSE_TEMPLATE,
+                        "citations": state.get("citations", []),
+                        "suggested_queries": state.get("suggested_followups", []),
+                        "model_used": "deterministic-policy",
+                    },
+                    intent="abstain",
+                )
 
-        # ── Step 4: Governance Abstention & Out-of-Scope Shield ─────────────────
-        if should_abstain_query(sanitized_query, state.get("retrieved_evidence", [])):
-            return {
-                "answer": ABSTAIN_RESPONSE_TEMPLATE,
-                "citations": state.get("citations", []),
-                "suggested_queries": state.get("suggested_followups", []),
-                "model_used": "deterministic-policy"
-            }
+            # ── Step 5: Synthesizer Agent with LiteLLM & Multi-Model Fallback ──────
+            context_str = "\n\n---\n\n".join([
+                f"**Circular:** {c.get('circular_no')}\n**Title:** {c.get('title')}\n**Clause:** {c.get('clause')}\n**Text:** {c.get('text')}"
+                for c in state.get("citations", [])
+            ])
 
-        # ── Step 5: Synthesizer Agent with LiteLLM & Multi-Model Fallback ──────
-        context_str = "\n\n---\n\n".join([
-            f"**Circular:** {c.get('circular_no')}\n**Title:** {c.get('title')}\n**Clause:** {c.get('clause')}\n**Text:** {c.get('text')}"
-            for c in state.get("citations", [])
-        ])
+            user_content = f"Regulatory Context:\n{context_str}\n\nCompliance Query:\n{state['sanitized_query']}"
 
-        user_content = f"Regulatory Context:\n{context_str}\n\nCompliance Query:\n{state['sanitized_query']}"
-        
-        with trace_agent_span("synthesizer_generation", "SynthesizerAgent", "gemini-2.0-flash") as s_span:
-            answer, model_used = await MultiAgentOrchestrator._call_llm_with_fallback(
-                user_content,
-                state.get("citations", []),
-                target_model=target_model
+            with trace_agent_span("synthesizer_generation", "SynthesizerAgent", "gemini-2.0-flash") as s_span:
+                s_span.set_attribute("gen_ai.input", state["sanitized_query"])
+                answer, model_used = await MultiAgentOrchestrator._call_llm_with_fallback(
+                    user_content,
+                    state.get("citations", []),
+                    target_model=target_model,
+                )
+                s_span.set_attribute("gen_ai.final_model_selected", model_used)
+                s_span.set_attribute("gen_ai.output", model_used)
+
+            return _finalize_traced_response(
+                trace,
+                {
+                    "answer": answer,
+                    "citations": state.get("citations", []),
+                    "suggested_queries": state.get("suggested_followups", []),
+                    "model_used": model_used,
+                },
+                intent=state.get("intent"),
             )
-            s_span.set_attribute("gen_ai.final_model_selected", model_used)
-        
-        return {
-            "answer": answer,
-            "citations": state.get("citations", []),
-            "suggested_queries": state.get("suggested_followups", []),
-            "model_used": model_used
-        }
 
     @staticmethod
     async def _call_llm_with_fallback(
@@ -245,6 +329,7 @@ class MultiAgentOrchestrator:
 
             for m in candidate_models:
                 try:
+                    call_start = time.time()
                     payload = {
                         "model": m,
                         "messages": messages,
@@ -257,29 +342,29 @@ class MultiAgentOrchestrator:
                             json=payload,
                             headers={"Authorization": f"Bearer {api_key}"}
                         )
+                        if resp.status_code == 400:
+                            # Retry with max_tokens if max_completion_tokens is unsupported by model
+                            payload.pop("max_completion_tokens", None)
+                            payload["max_tokens"] = 1024
+                            resp = await client.post(
+                                f"{litellm_url}/chat/completions",
+                                json=payload,
+                                headers={"Authorization": f"Bearer {api_key}"}
+                            )
                         if resp.status_code == 200:
                             data = resp.json()
                             answer = data["choices"][0]["message"]["content"]
                             model_ret = data.get("model", m)
                             if m == "private-slm" or "qwen" in model_ret.lower():
                                 model_ret = "qwen2.5:0.5b (sovereign-slm)"
-                            return answer, model_ret
-                        elif resp.status_code == 400:
-                            # Retry with max_tokens if max_completion_tokens is unsupported by model
-                            payload.pop("max_completion_tokens", None)
-                            payload["max_tokens"] = 1024
-                            resp_retry = await client.post(
-                                f"{litellm_url}/chat/completions",
-                                json=payload,
-                                headers={"Authorization": f"Bearer {api_key}"}
+                            MultiAgentOrchestrator._record_llm_generation(
+                                model_ret,
+                                user_content,
+                                answer,
+                                data.get("usage"),
+                                call_start,
                             )
-                            if resp_retry.status_code == 200:
-                                data = resp_retry.json()
-                                answer = data["choices"][0]["message"]["content"]
-                                model_ret = data.get("model", m)
-                                if m == "private-slm" or "qwen" in model_ret.lower():
-                                    model_ret = "qwen2.5:0.5b (sovereign-slm)"
-                                return answer, model_ret
+                            return answer, model_ret
                 except Exception as ex:
                     logger.debug("LiteLLM attempt on %s failed: %s", m, ex)
 
@@ -288,6 +373,7 @@ class MultiAgentOrchestrator:
             azure_key = os.getenv("AZURE_API_KEY") or os.getenv("OPENAI_API_KEY")
             if azure_endpoint and azure_key:
                 try:
+                    call_start = time.time()
                     endpoint_clean = azure_endpoint.rstrip("/")
                     azure_url = f"{endpoint_clean}/openai/deployments/gpt-5.4-nano/chat/completions?api-version=2024-06-01"
                     payload = {
@@ -303,7 +389,16 @@ class MultiAgentOrchestrator:
                         )
                         if resp.status_code == 200:
                             data = resp.json()
-                            return data["choices"][0]["message"]["content"], "azure-openai-direct (gpt-5.4-nano)"
+                            answer = data["choices"][0]["message"]["content"]
+                            model_ret = "azure-openai-direct (gpt-5.4-nano)"
+                            MultiAgentOrchestrator._record_llm_generation(
+                                model_ret,
+                                user_content,
+                                answer,
+                                data.get("usage"),
+                                call_start,
+                            )
+                            return answer, model_ret
                 except Exception as direct_ex:
                     logger.warning("Direct Azure OpenAI call failed: %s", direct_ex)
 

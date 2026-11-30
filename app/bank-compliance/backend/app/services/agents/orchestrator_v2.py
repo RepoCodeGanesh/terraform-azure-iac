@@ -14,6 +14,7 @@ from typing import Dict, Any, List, Optional
 
 from app.core.config import settings
 from app.core.telemetry import trace_agent_span
+from app.services.telemetry import langfuse_trace
 from app.services.agents.agent_state import AgentExecutionState
 from app.services.agents.supervisor_agent import SupervisorAgent
 from app.services.agents.retriever_agent import RetrieverAgent
@@ -21,6 +22,7 @@ from app.services.agents.auditor_agent import AuditorAgent
 from app.services.agents.orchestrator import (
     MultiAgentOrchestrator,
     _check_and_increment_token_budget,
+    _finalize_traced_response,
     TOKEN_BUDGET_EXCEEDED_RESPONSE,
     SYSTEM_PROMPT,
     GREETING_RESPONSE
@@ -49,9 +51,12 @@ except ImportError:
 async def supervisor_node(state: AgentExecutionState) -> AgentExecutionState:
     """Supervisor/Planner Node: Analyzes query intent, domains, and decomposes sub-tasks."""
     with trace_agent_span("langgraph_supervisor_plan", "SupervisorAgent", "gemini-2.0-flash-lite") as span:
+        span.set_attribute("gen_ai.input", state.get("sanitized_query", ""))
         state = await SupervisorAgent.plan(state)
-        span.set_attribute("gen_ai.intent", state.get("intent", "compliance_query"))
+        intent = state.get("intent", "compliance_query")
+        span.set_attribute("gen_ai.intent", intent)
         span.set_attribute("langgraph.node", "supervisor")
+        span.set_attribute("gen_ai.output", {"intent": intent, "domains": state.get("identified_domains", [])})
     return state
 
 
@@ -59,9 +64,12 @@ async def retriever_node(state: AgentExecutionState) -> AgentExecutionState:
     """Retriever Node: Vector similarity search across RBI Master Directions via Qdrant."""
     iter_idx = state.get("iteration_count", 0) + 1
     with trace_agent_span(f"langgraph_retriever_iter_{iter_idx}", "RetrieverAgent") as span:
+        span.set_attribute("gen_ai.input", state.get("sub_tasks", [state.get("sanitized_query", "")]))
         state = await RetrieverAgent.retrieve(state)
-        span.set_attribute("gen_ai.retrieved_count", len(state.get("retrieved_evidence", [])))
+        retrieved_cnt = len(state.get("retrieved_evidence", []))
+        span.set_attribute("gen_ai.retrieved_count", retrieved_cnt)
         span.set_attribute("langgraph.node", "retriever")
+        span.set_attribute("gen_ai.output", f"retrieved {retrieved_cnt} clauses")
     return state
 
 
@@ -71,8 +79,10 @@ async def auditor_node(state: AgentExecutionState) -> AgentExecutionState:
     with trace_agent_span(f"langgraph_auditor_iter_{iter_idx}", "AuditorAgent", "gemini-2.0-flash-thinking") as span:
         state = await AuditorAgent.audit(state)
         state["iteration_count"] = iter_idx
-        span.set_attribute("gen_ai.audit_passed", state.get("audit_passed", True))
+        audit_passed = state.get("audit_passed", True)
+        span.set_attribute("gen_ai.audit_passed", audit_passed)
         span.set_attribute("langgraph.node", "auditor")
+        span.set_attribute("gen_ai.output", "passed" if audit_passed else "retry_retrieve")
     return state
 
 
@@ -110,9 +120,11 @@ async def synthesizer_node(state: AgentExecutionState) -> AgentExecutionState:
     user_content = f"Regulatory Context:\n{context_str}\n\nCompliance Query:\n{state['sanitized_query']}"
 
     with trace_agent_span("langgraph_synthesizer", "SynthesizerAgent", "gemini-2.0-flash") as span:
+        span.set_attribute("gen_ai.input", state["sanitized_query"])
         answer, model_used = await MultiAgentOrchestrator._call_llm_with_fallback(user_content, state.get("citations", []))
         span.set_attribute("gen_ai.final_model_selected", model_used)
         span.set_attribute("langgraph.node", "synthesizer")
+        span.set_attribute("gen_ai.output", model_used)
 
     state["final_answer"] = answer
     state["model_used"] = f"{model_used}:langgraph-v2"
@@ -254,13 +266,27 @@ class LangGraphOrchestrator:
         }
 
         try:
-            final_state = await graph.ainvoke(initial_state)
-            return {
-                "answer": final_state.get("final_answer", ""),
-                "citations": final_state.get("citations", []),
-                "suggested_queries": final_state.get("suggested_followups", []),
-                "model_used": final_state.get("model_used", "langgraph-v2")
-            }
+            with langfuse_trace(
+                name="compliance-query-v2",
+                session_id=session_id,
+                user_id=department,
+                input_data=sanitized_query,
+                metadata={
+                    "orchestrator": "langgraph-v2",
+                    "department": department,
+                },
+            ) as trace:
+                final_state = await graph.ainvoke(initial_state)
+                return _finalize_traced_response(
+                    trace,
+                    {
+                        "answer": final_state.get("final_answer", ""),
+                        "citations": final_state.get("citations", []),
+                        "suggested_queries": final_state.get("suggested_followups", []),
+                        "model_used": final_state.get("model_used", "langgraph-v2"),
+                    },
+                    intent=final_state.get("intent"),
+                )
         except Exception as exc:
             logger.error("LangGraph ainvoke error: %s — falling back to standard orchestrator", exc, exc_info=True)
             return await MultiAgentOrchestrator.run(
