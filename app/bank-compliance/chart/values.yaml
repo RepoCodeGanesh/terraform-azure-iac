@@ -39,7 +39,7 @@ backend:
     qdrantCollection: "rbi_master_directions"
     allowedOrigins: "https://orange-forest-082ced70f.5.azurestaticapps.net,https://bank.mytaxbot.site,http://bank.mytaxbot.site,http://localhost:3000,http://localhost:8000,*"
     environment: "production"
-    langfuseHost: "https://cloud.langfuse.com"
+    langfuseHost: "https://us.cloud.langfuse.com"
     langfuseTracingEnabled: "true"
     dailyTokenBudget: "500000"
 
