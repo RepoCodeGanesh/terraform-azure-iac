@@ -12,8 +12,8 @@ httpx>=0.27.0
 prometheus-fastapi-instrumentator>=7.0.0
 pypdf>=4.2.0
 azure-storage-blob>=12.19.0
-# O1: Langfuse LLM Tracing (50k free traces/month on cloud.langfuse.com)
-langfuse>=2.0.0,<3.0.0
+# O1: Langfuse v4/v5 OpenTelemetry Tracing (50k free traces/month on us.cloud.langfuse.com)
+langfuse>=5.0.0,<6.0.0
 # A2: FastMCP — MCP server and in-cluster client for regulatory search
 fastmcp>=2.0.0,<3.0.0
 # A1: LangGraph StateGraph Orchestrator (Multi-Agent Cyclic Graph)
