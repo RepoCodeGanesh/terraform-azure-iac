@@ -67,7 +67,7 @@ The React SPA supports 4 interactive modes selectable from the top navigation ba
 | `POST` | `/api/v1/compliance/mcp/call` | Calls a deterministic tool or proxies RBI tools to the in-cluster FastMCP server |
 | `POST` | `/api/v1/compliance/cache/invalidate` | Purges semantic cache upon new circular releases |
 
-The FastMCP server is deployed by Helm as `bankc-mcp-server` (internal `ClusterIP`, authenticated **Streamable HTTP** `/mcp` on port 8080 with Bearer token). Both the backend and MCP server use Qdrant (`managed-csi` 4Gi CSI disk) for Hybrid Dense+Sparse RRF search. CI/CD verifies tool discovery and an RBI search from the backend pod, then records AKS node and MCP pod CPU/memory samples.
+The FastMCP server is deployed by Helm as `bankc-mcp-server` (internal `ClusterIP`, authenticated **Streamable HTTP** `/mcp` on port 8080 with Bearer token). Both the backend and MCP server use Qdrant (`managed-csi-tagged` 4Gi CSI disk) for Hybrid Dense+Sparse RRF search. CI/CD verifies tool discovery and an RBI search from the backend pod, then records AKS node and MCP pod CPU/memory samples.
 
 Provision or restore the AKS workload first with `.github/workflows/workload-bank-compliance-aks.yml`; application CI/CD then builds and deploys this chart and runs the live MCP checks.
 

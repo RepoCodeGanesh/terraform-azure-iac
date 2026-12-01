@@ -1,0 +1,17 @@
+{{/*
+BankCompliance AI — Policy-Compliant CSI StorageClass
+Satisfies HappieTechies Root Management Group Azure Policy tag enforcement
+(RequireEnvironmentTag, RequireManagedByTag) on dynamically provisioned Managed Disks.
+*/}}
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: {{ .Values.qdrant.storageClass | default "managed-csi-tagged" }}
+  labels:
+    {{- include "bank-compliance.labels" . | nindent 4 }}
+provisioner: disk.csi.azure.com
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+parameters:
+  skuName: StandardSSD_LRS
+  tags: "Environment=p,ManagedBy=Terraform,Project=ht,Workload=bankc,Company=HappyTechies"

@@ -54,7 +54,7 @@ spec:
         name: qdrant-storage
       spec:
         accessModes: ["ReadWriteOnce"]
-        storageClassName: {{ .Values.qdrant.storageClass | default "managed-csi" | quote }}
+        storageClassName: {{ .Values.qdrant.storageClass | default "managed-csi-tagged" | quote }}
         resources:
           requests:
             storage: {{ .Values.qdrant.storageSize | default "4Gi" }}
