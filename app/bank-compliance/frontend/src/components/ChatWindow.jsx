@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Send, Bot, Sparkles, ArrowRight, ShieldCheck, Download, Zap, Cpu, ChevronDown, ChevronUp, CheckCircle2, ShieldAlert, MinusCircle } from 'lucide-react'
+import { Send, Bot, Sparkles, ArrowRight, ShieldCheck, Download, Zap, Cpu, ChevronDown, ChevronUp, CheckCircle2, ShieldAlert, MinusCircle, ThumbsUp, ThumbsDown } from 'lucide-react'
 import MarkdownRenderer from './MarkdownRenderer'
 import CitationCard from './CitationCard'
 import PIIBanner from './PIIBanner'
+import { apiFetch } from '../api/client'
 
 const INITIAL_SUGGESTIONS = [
   "Can a bank store transaction data in a public overseas cloud?",
@@ -265,10 +266,31 @@ export default function ChatWindow({ inferenceMode: propInferenceMode, onToggleI
   const [loading, setLoading] = useState(false)
   const [activeSuggestions, setActiveSuggestions] = useState(INITIAL_SUGGESTIONS)
   const [expandedTraces, setExpandedTraces] = useState({})
+  const [feedbackMap, setFeedbackMap] = useState({})
   const messagesEndRef = useRef(null)
 
   const toggleTrace = (idx) => {
     setExpandedTraces(prev => ({ ...prev, [idx]: !prev[idx] }))
+  }
+
+  const submitFeedback = async (idx, traceId, isPositive) => {
+    if (!traceId || feedbackMap[idx]?.pending) return
+    const choice = isPositive ? 'up' : 'down'
+    setFeedbackMap(prev => ({ ...prev, [idx]: { status: choice, pending: true } }))
+    try {
+      const res = await apiFetch('/compliance/feedback', {
+        method: 'POST',
+        body: JSON.stringify({
+          trace_id: traceId,
+          score: isPositive ? 1.0 : 0.0,
+          name: 'user_feedback',
+          comment: isPositive ? 'Helpful compliance determination' : 'Inaccurate or incomplete determination'
+        })
+      })
+      setFeedbackMap(prev => ({ ...prev, [idx]: { status: choice, pending: false, saved: res.ok } }))
+    } catch {
+      setFeedbackMap(prev => ({ ...prev, [idx]: { status: choice, pending: false, saved: false } }))
+    }
   }
 
   const scrollToBottom = () => {
@@ -323,6 +345,7 @@ export default function ChatWindow({ inferenceMode: propInferenceMode, onToggleI
         pii: data.pii_redacted || [],
         cached: data.cached || false,
         latency_ms: data.latency_ms || 0,
+        trace_id: data.trace_id || null,
         model_used: data.model_used || (inferenceMode === 'sovereign' ? 'qwen2.5:0.5b (sovereign-slm)' : 'gemini-2.0-flash'),
         suggested_queries: newSuggestions,
         inferenceMode: inferenceMode
@@ -694,6 +717,69 @@ Approved for CCO / Internal Audit Review.`
                   </div>
                 </div>
               )}
+
+              {/* User Feedback Bar wired to Langfuse Trace Scores */}
+              {m.role === 'assistant' && m.trace_id && (() => {
+                const fb = feedbackMap[idx]
+                return (
+                  <div style={{
+                    marginTop: '12px',
+                    paddingTop: '8px',
+                    borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    fontSize: '0.70rem',
+                    color: 'var(--text-muted)'
+                  }}>
+                    <span>Was this determination helpful?</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      {fb?.saved && (
+                        <span style={{ color: '#34d399', fontWeight: 600 }}>Feedback logged</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => submitFeedback(idx, m.trace_id, true)}
+                        disabled={Boolean(fb?.pending)}
+                        aria-label="Thumbs up"
+                        title="Helpful compliance answer"
+                        style={{
+                          background: fb?.status === 'up' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+                          border: fb?.status === 'up' ? '1px solid rgba(16, 185, 129, 0.5)' : '1px solid var(--border-subtle)',
+                          color: fb?.status === 'up' ? '#34d399' : 'var(--text-muted)',
+                          borderRadius: '6px',
+                          padding: '3px 7px',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center'
+                        }}
+                      >
+                        <ThumbsUp size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => submitFeedback(idx, m.trace_id, false)}
+                        disabled={Boolean(fb?.pending)}
+                        aria-label="Thumbs down"
+                        title="Needs improvement"
+                        style={{
+                          background: fb?.status === 'down' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+                          border: fb?.status === 'down' ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid var(--border-subtle)',
+                          color: fb?.status === 'down' ? '#f87171' : 'var(--text-muted)',
+                          borderRadius: '6px',
+                          padding: '3px 7px',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center'
+                        }}
+                      >
+                        <ThumbsDown size={12} />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })()}
             </div>
           </div>
         ))}

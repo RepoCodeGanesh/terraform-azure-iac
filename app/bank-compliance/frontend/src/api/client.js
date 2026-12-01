@@ -12,7 +12,7 @@ export const getApiBaseUrl = () => {
     return import.meta.env.VITE_API_BASE_URL.replace(/\/$/, '')
   }
   if (import.meta.env.VITE_API_URL) {
-    return import.meta.env.VITE_API_URL.replace(/\/compliance\/query\/?$/, '').replace(/\/$/, '')
+    return import.meta.env.VITE_API_URL.replace(/\/compliance\/query(\/v2)?\/?$/, '').replace(/\/$/, '')
   }
   const isLocal = typeof window !== 'undefined' && (
     window.location.hostname === 'localhost' ||
