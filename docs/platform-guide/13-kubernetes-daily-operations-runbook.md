@@ -19,12 +19,12 @@ Every command in this guide includes:
 +---------------------------------------------------------------------------------------------------+
 | Cluster: aks-ht-bankc-p-cin-01 | RG: rg-ht-bankc-p-cin-01 | Region: Central India (cin)           |
 +------------------------------------+----------------------------------+---------------------------+
-| [bank-compliance] Namespace        | [monitoring] Namespace           | [ingress-nginx] Namespace |
-| • bankc-backend (FastAPI RAG)      | • monitoring-grafana (Port 3000) | • ingress-nginx-controller|
-| • litellm-proxy (Port 4000)        | • prometheus-server (Port 9090)  | • Ingress routing rules   |
-| • qdrant (Vector DB, Port 6333)    | • kube-state-metrics             | • TLS/SSL termination     |
-| • private-slm-inference (Port 11434)|                                 |                           |
-| • bankc-mcp-server (Port 8080)     |                                  |                           |
+| [bank-compliance] Namespace        | [kube-system / AMA] Telemetry    | [ingress-nginx] Namespace |
+| • bankc-backend (FastAPI RAG)      | • ama-logs (Container Insights)  | • ingress-nginx-controller|
+| • litellm-proxy (Port 4000)        | • metrics-server / KEDA / Gatekeeper | • Ingress routing rules |
+| • qdrant (Vector DB, Port 6333)    | • Langfuse Cloud US (OTLP Egress)| • TLS/SSL termination     |
+| • private-slm-inference (0/0 idle) |                                  |                           |
+| • bankc-mcp-server (Port 8080/mcp) |                                  |                           |
 +------------------------------------+----------------------------------+---------------------------+
 ```
 
@@ -38,7 +38,7 @@ Every command in this guide includes:
 | **Tier 2** | Cluster Health & Capacity | Nodes, CPU/Memory metrics, Headroom | Morning health check, sizing verification, pre-deploy |
 | **Tier 3** | Pod Lifecycle & Deployment | Deployments, ReplicaSets, Rollouts | Application release, zero-downtime restart, rollbacks |
 | **Tier 4** | Logs & Deep Diagnostics | Multi-container pods, Init containers | Debugging 500s, SLM model pulling, prompt failures |
-| **Tier 5** | Zero-Trust Port-Forwarding | Grafana, Qdrant, LiteLLM, FastMCP | Safe local debugging without public IP exposure |
+| **Tier 5** | Zero-Trust Port-Forwarding | Qdrant, LiteLLM, FastMCP, Shell | Safe local debugging without public IP exposure |
 | **Tier 6** | Helm Release Lifecycle | Helm releases, stuck state secrets | Helm timeouts, pending-upgrade recovery |
 | **Tier 7** | FinOps & Scaling Controls | Replicas, KEDA ScaledObjects | Nightly idle shutdown, cost optimization |
 | **Tier 8** | Config, Secrets & Storage | ConfigMaps, Secrets, PVCs, CSI | Rotating API keys, verifying storage mounts |
@@ -251,13 +251,9 @@ kubectl describe pod <pod-name> -n bank-compliance
 > [!NOTE]
 > All services below are internal `ClusterIP` resources. Port-forwarding provides a secure, encrypted tunnel from your local machine through the Kubernetes API server without exposing public IPs or opening firewall ports.
 
-### 5.1 Access Grafana Observability Dashboard
-```bash
-kubectl port-forward svc/monitoring-grafana 3000:80 -n monitoring
-```
-* **Purpose**: Maps local port `http://localhost:3000` to the internal Prometheus/Grafana service.
-* **When to Use**: Viewing cluster-wide CPU/Memory dashboards, KEDA scaling metrics, and ingress latency graphs.
-* **Credentials**: Default user `admin`, password retrieved via Key Vault or reset dynamically.
+### 5.1 View Langfuse OTel Traces & Container Insights Logs
+* **LLM & Agent Waterfall Traces:** [https://us.cloud.langfuse.com](https://us.cloud.langfuse.com) (shows agent spans, token USD cost, semantic cache hits, and UI 👍/👎 feedback).
+* **AKS Pod & Node Logs:** Azure Portal ➔ `aks-ht-bankc-p-cin-01` ➔ **Insights** (queries `ContainerLogV2` in `law-ht-ss-p-cin-01`).
 
 ### 5.2 Access Qdrant Vector DB Web Console & REST API
 ```bash
@@ -273,12 +269,12 @@ kubectl port-forward svc/litellm-proxy 4000:4000 -n bank-compliance
 * **Purpose**: Exposes the LiteLLM proxy at `http://localhost:4000`.
 * **When to Use**: Testing model routing directly via `curl http://localhost:4000/v1/models` or inspecting active API keys and spend counters.
 
-### 5.4 Test FastMCP Server SSE / Health Endpoint
+### 5.4 Test FastMCP Server Streamable HTTP / Health Endpoint
 ```bash
 kubectl port-forward svc/bankc-mcp-server 8080:8080 -n bank-compliance
 ```
-* **Purpose**: Exposes the FastMCP Model Context Protocol server at `http://localhost:8080/sse`.
-* **When to Use**: Validating external AI tool connections and regulatory retrieval tools.
+* **Purpose**: Exposes the authenticated FastMCP Model Context Protocol server at `http://localhost:8080/mcp`.
+* **When to Use**: Validating internal MCP client connections and regulatory retrieval tools.
 
 ### 5.5 Interactive In-Pod Debugging Shell
 ```bash
@@ -354,9 +350,9 @@ kubectl get hpa -n bank-compliance
 
 ### 8.1 Safely Inspect Secret Keys (Without Plaintext Leaks)
 ```bash
-kubectl get secret litellm-secrets -n bank-compliance -o jsonpath='{.data}' | jq 'keys'
+kubectl get secret litellm-secret -n bank-compliance -o jsonpath='{.data}' | jq 'keys'
 ```
-* **Purpose**: Lists all secret keys present in the secret (e.g. `AZURE_OPENAI_API_KEY`, `GEMINI_API_KEY`) without printing sensitive values to the terminal.
+* **Purpose**: Lists all secret keys present in the secret (e.g. `AZURE_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`) without printing sensitive values to the terminal.
 
 ### 8.2 Decode a Specific Secret Value for Verification
 ```bash

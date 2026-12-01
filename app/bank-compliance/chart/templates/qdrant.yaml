@@ -1,0 +1,80 @@
+{{/*
+BankCompliance AI — Qdrant Vector Database (Hybrid Search & Persistent Semantic Cache)
+Storage: 4Gi Azure Managed CSI Disk (`managed-csi`)
+*/}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: qdrant
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: qdrant
+    {{- include "bank-compliance.labels" . | nindent 4 }}
+spec:
+  serviceName: qdrant
+  replicas: {{ .Values.qdrant.replicaCount | default 1 }}
+  selector:
+    matchLabels:
+      app: qdrant
+  template:
+    metadata:
+      labels:
+        app: qdrant
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: qdrant
+          image: "{{ .Values.qdrant.image.repository | default "qdrant/qdrant" }}:{{ .Values.qdrant.image.tag | default "v1.12.1" }}"
+          ports:
+            - containerPort: 6333
+              name: http
+            - containerPort: 6334
+              name: grpc
+          resources:
+            {{- toYaml .Values.qdrant.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 6333
+            initialDelaySeconds: 20
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 6333
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 6
+          volumeMounts:
+            - name: qdrant-storage
+              mountPath: /qdrant/storage
+  volumeClaimTemplates:
+    - metadata:
+        name: qdrant-storage
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: {{ .Values.qdrant.storageClass | default "managed-csi" | quote }}
+        resources:
+          requests:
+            storage: {{ .Values.qdrant.storageSize | default "4Gi" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: qdrant
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: qdrant
+    {{- include "bank-compliance.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app: qdrant
+  ports:
+    - name: http
+      port: 6333
+      targetPort: 6333
+    - name: grpc
+      port: 6334
+      targetPort: 6334

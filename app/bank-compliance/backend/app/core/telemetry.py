@@ -12,6 +12,22 @@ from typing import Dict, Any, Optional, Generator
 
 logger = logging.getLogger("BankCompliance-OTel")
 
+def infer_genai_provider(model_name: Optional[str]) -> str:
+    """Maps a model or gateway alias to standard OTel `gen_ai.provider.name`."""
+    m = (model_name or "").lower()
+    if "gemini" in m:
+        return "google.gemini"
+    if "groq" in m or "oss-" in m or "llama" in m:
+        return "groq"
+    if "gpt-" in m or "azure" in m or "openai" in m:
+        return "azure.openai"
+    if "qwen" in m or "slm" in m or "vllm" in m:
+        return "vllm.sovereign"
+    if "mcp" in m:
+        return "fastmcp"
+    return "litellm"
+
+
 class GenAISpan:
     """Represents an active OpenTelemetry GenAI tracing span."""
 
@@ -24,6 +40,7 @@ class GenAISpan:
         self.duration_ms: float = 0.0
         self.attributes: Dict[str, Any] = {
             "gen_ai.system": "bank_compliance_ai",
+            "gen_ai.provider.name": infer_genai_provider(self.model_name),
             "gen_ai.agent.name": agent_name,
             "gen_ai.operation.name": operation_name,
             "gen_ai.request.model": self.model_name,
@@ -36,7 +53,9 @@ class GenAISpan:
         self.attributes[key] = value
 
     def record_token_usage(self, prompt_tokens: int, completion_tokens: int) -> None:
-        """Records token usage according to OTel GenAI conventions."""
+        """Records token usage according to OTel GenAI conventions (`input_tokens` / `output_tokens`)."""
+        self.attributes["gen_ai.usage.input_tokens"] = prompt_tokens
+        self.attributes["gen_ai.usage.output_tokens"] = completion_tokens
         self.attributes["gen_ai.usage.prompt_tokens"] = prompt_tokens
         self.attributes["gen_ai.usage.completion_tokens"] = completion_tokens
         self.attributes["gen_ai.usage.total_tokens"] = prompt_tokens + completion_tokens

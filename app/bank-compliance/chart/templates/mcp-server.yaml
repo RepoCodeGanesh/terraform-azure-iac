@@ -27,7 +27,7 @@ spec:
           command: ["python", "-m", "app.services.mcp_server"]
           env:
             - name: MCP_TRANSPORT
-              value: "sse"
+              value: {{ .Values.mcp.transport | default "streamable-http" | quote }}
             - name: MCP_HOST
               value: "0.0.0.0"
             - name: MCP_PORT
@@ -39,6 +39,12 @@ spec:
           envFrom:
             - configMapRef:
                 name: bankc-backend-config
+            - secretRef:
+                name: litellm-secret
+                optional: true
+            - secretRef:
+                name: bankc-mcp-secret
+                optional: true
             - secretRef:
                 name: bankc-langfuse-secret
                 optional: true

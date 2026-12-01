@@ -84,3 +84,27 @@ variable "backend_timeout" {
   type        = number
   default     = 180
 }
+
+variable "rate_limit_calls" {
+  description = "Maximum requests per renewal period enforced by APIM stateless rate-limit policy (0 disables)."
+  type        = number
+  default     = 60
+}
+
+variable "rate_limit_period" {
+  description = "Renewal period in seconds for APIM rate-limit policy."
+  type        = number
+  default     = 60
+}
+
+variable "enable_llm_token_policies" {
+  description = "Enable APIM GenAI llm-token-limit & llm-emit-token-metric XML policies (requires Basic v2 / Standard v2+; unsupported on Consumption tier)."
+  type        = bool
+  default     = false
+}
+
+variable "llm_tokens_per_minute" {
+  description = "Token-per-minute quota enforced when enable_llm_token_policies is true."
+  type        = number
+  default     = 10000
+}

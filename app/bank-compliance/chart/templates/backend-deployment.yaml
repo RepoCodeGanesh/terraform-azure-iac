@@ -45,6 +45,9 @@ spec:
             - secretRef:
                 name: litellm-secret
                 optional: true
+            - secretRef:
+                name: bankc-mcp-secret
+                optional: true
             # O1: Langfuse LLM Tracing credentials (50k free traces/month)
             - secretRef:
                 name: bankc-langfuse-secret
