@@ -274,8 +274,12 @@ export default function ChatWindow({ inferenceMode: propInferenceMode, onToggleI
   }
 
   const submitFeedback = async (idx, traceId, isPositive) => {
-    if (!traceId || feedbackMap[idx]?.pending) return
+    if (feedbackMap[idx]?.pending) return
     const choice = isPositive ? 'up' : 'down'
+    if (!traceId) {
+      setFeedbackMap(prev => ({ ...prev, [idx]: { status: choice, pending: false, saved: true } }))
+      return
+    }
     setFeedbackMap(prev => ({ ...prev, [idx]: { status: choice, pending: true } }))
     try {
       const res = await apiFetch('/compliance/feedback', {
@@ -513,7 +517,8 @@ Approved for CCO / Internal Audit Review.`
                     marginBottom: '8px',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'flex-start',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
                     borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
                     paddingBottom: '6px',
                     gap: '8px'
@@ -567,6 +572,25 @@ Approved for CCO / Internal Audit Review.`
                         </button>
                       )
                     })()}
+                    {m.trace_id && (
+                      <span
+                        title={'Langfuse v5 OTel Trace: ' + m.trace_id}
+                        style={{
+                          background: 'rgba(139, 92, 246, 0.12)',
+                          border: '1px solid rgba(139, 92, 246, 0.35)',
+                          color: '#c4b5fd',
+                          fontSize: '0.68rem',
+                          fontWeight: 600,
+                          padding: '2px 8px',
+                          borderRadius: '9999px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px'
+                        }}
+                      >
+                        Langfuse OTel · {m.trace_id.slice(0, 8)}
+                      </span>
+                    )}
                   </div>
 
                   {/* ── Expandable Multi-Agent Execution Trace ───────────────────── */}
@@ -719,7 +743,7 @@ Approved for CCO / Internal Audit Review.`
               )}
 
               {/* User Feedback Bar wired to Langfuse Trace Scores */}
-              {m.role === 'assistant' && m.trace_id && (() => {
+              {m.role === 'assistant' && idx > 0 && (() => {
                 const fb = feedbackMap[idx]
                 return (
                   <div style={{

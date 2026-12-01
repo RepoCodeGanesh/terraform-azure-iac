@@ -24,7 +24,7 @@ app/bank-compliance/
 │   ├── src/
 │   │   ├── components/ # ChatWindow, DocumentViewer, GenAIOpsDashboard, CitationCard
 │   │   └── App.jsx     # Split-screen, Copilot, and GenAIOps Command Center views
-├── k8s/                # Kubernetes manifests, KEDA, and Prometheus/Grafana monitoring
+├── k8s/                # Kubernetes manifests, NetworkPolicies, and KEDA autoscaling
 │   ├── inference/      # 🤖 In-Cluster Sovereign SLM Tier (Qwen-2.5 / Phi-3 on CPU)
 │   └── litellm/        # 🌐 3-Tier Multi-Cloud AI Gateway (Gemini ➔ Azure OpenAI ➔ Private SLM)
 ├── training/           # 🧠 LoRA/PEFT Fine-Tuning & Synthetic DataOps Pipeline
@@ -49,7 +49,7 @@ The React SPA supports 4 interactive modes selectable from the top navigation ba
    * **Cumulative FinOps Savings:** Real-time token dollar savings ($ USD).
    * **DPDP PII Redaction Counter:** Total PAN, Aadhaar, and Card numbers sanitized.
    * **Multi-Cloud Model Fleet Health:** Active Google Gemini 2.0 Flash Primary + Standby Azure OpenAI `gpt-5.4-nano` DR.
-   * **Embedded Live Grafana Console:** Streaming Prometheus metrics with 1-click external link.
+   * **Langfuse OTel Tracing & Feedback:** Live agent waterfall traces (`us.cloud.langfuse.com`) + in-chat 👍/👎 quality scores.
    * **Audit Attestation Exporter:** 1-click download of digitally signed JSON compliance reports.
 
 ---
@@ -188,7 +188,6 @@ python training/eval_fine_tuned.py
 | **LiteLLM Gateway Logs**| `kubectl logs -n bank-compliance -l app=litellm-proxy -f --tail=50` | Observes multi-cloud model routing (Gemini 2.0 Flash primary vs Azure OpenAI DR). |
 | **SLM Init Logs** | `kubectl logs -n bank-compliance -l app=private-slm-inference -c init-model-puller` | Debugs model download during container startup if pod is stuck in `Init`. |
 | **Previous Crash Logs** | `kubectl logs -n bank-compliance <pod-name> --previous --tail=100` | Fetches exit traceback and stdout of terminated containers before restart. |
-| **Grafana Tunnel** | `kubectl port-forward svc/monitoring-grafana 3000:80 -n monitoring` | Secure local access to Prometheus & Grafana dashboard (`localhost:3000`). |
 | **Qdrant DB Tunnel** | `kubectl port-forward svc/qdrant 6333:6333 -n bank-compliance` | Direct access to Qdrant vector database web UI (`localhost:6333/dashboard`). |
 | **LiteLLM Proxy Tunnel**| `kubectl port-forward svc/litellm-proxy 4000:4000 -n bank-compliance` | Direct access to test model routing endpoints (`localhost:4000/v1/models`). |
 | **Stuck Helm Unlock** | `kubectl delete secret -l owner=helm,name=bank-compliance,status=failed -n bank-compliance` | Clears orphan lock secret to unblock failed or stuck Helm deployments. |

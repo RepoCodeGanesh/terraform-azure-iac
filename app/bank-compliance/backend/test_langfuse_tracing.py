@@ -393,6 +393,45 @@ class TestLangfuseTracing(unittest.TestCase):
             self.assertIsNone(get_current_langfuse_trace())
             self.assertEqual(len(client.root_observations), 3)  # failed v2 trace + recovered v1 trace
 
+    def test_semantic_cache_hit_preserves_suggestions_and_emits_trace_id(self):
+        from app.services.semantic_cache import (
+            _SEMANTIC_CACHE_STORE,
+            lookup_semantic_cache,
+            store_semantic_cache,
+        )
+        from app.services.telemetry import langfuse_record_cache_hit
+
+        _SEMANTIC_CACHE_STORE.clear()
+        env = {
+            "LANGFUSE_PUBLIC_KEY": "pk-test",
+            "LANGFUSE_SECRET_KEY": "sk-test",
+            "LANGFUSE_TRACING_ENABLED": "true",
+        }
+        with patch.dict(os.environ, env, clear=False), patch.dict(sys.modules, {"langfuse": self._fake_module}):
+            store_semantic_cache(
+                query="Can a bank store transaction data in a public overseas cloud?",
+                answer="No, payment system data must be stored in India.",
+                citations=[{"circular_no": "RBI/2023-24/108", "title": "Localization", "clause": "8.1", "text": "..."}],
+                pii_redacted=[],
+                model_used="gemini-2.0-flash",
+                trace_id="orig-trace-1234",
+                suggested_queries=["Follow-up Q1", "Follow-up Q2"],
+            )
+            hit = lookup_semantic_cache("Can a bank store transaction data in a public overseas cloud?")
+            self.assertIsNotNone(hit)
+            self.assertEqual(hit["trace_id"], "orig-trace-1234")
+            self.assertEqual(hit["suggested_queries"], ["Follow-up Q1", "Follow-up Q2"])
+
+            cache_trace_id = langfuse_record_cache_hit(
+                query="Can a bank store transaction data in a public overseas cloud?",
+                cached_result=hit,
+                endpoint_name="compliance-query",
+                session_id="sess-cache",
+                latency_ms=1.25,
+            )
+            self.assertEqual(cache_trace_id, "0123456789abcdef0123456789abcdef")
+            self.assertEqual(self._created_clients[0].scores[-1]["name"], "cache_hit")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

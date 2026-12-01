@@ -33,28 +33,7 @@ from app.services.citation_validator import (
 )
 from app.services.agents.orchestrator import MultiAgentOrchestrator
 from app.services.agents.orchestrator_v2 import LangGraphOrchestrator
-
-
-try:
-    from prometheus_client import Counter, Gauge
-    PII_COUNTER = Counter("genai_pii_redacted_total", "Total PII redaction events", ["entity_type"])
-    CACHE_SAVINGS_COUNTER = Counter("genai_semantic_cache_savings_usd_total", "Total dollars saved via semantic cache")
-    GROUNDEDNESS_GAUGE = Gauge("genai_eval_groundedness_score", "Evaluated groundedness score")
-    CITATION_GAUGE = Gauge("genai_eval_citation_integrity_score", "Citation integrity score")
-    SECURITY_GAUGE = Gauge("genai_security_pass_rate", "Security guardrail pass rate")
-    SPAN_GAUGE = Gauge("genai_span_latency_ms", "Span latency decomposition in ms", ["span"])
-
-    # Initialize realistic baseline values
-    GROUNDEDNESS_GAUGE.set(4.68)
-    CITATION_GAUGE.set(4.92)
-    SECURITY_GAUGE.set(1.0)
-    SPAN_GAUGE.labels(span="qdrant_retrieval").set(45.0)
-    SPAN_GAUGE.labels(span="semantic_cache_lookup").set(4.2)
-    SPAN_GAUGE.labels(span="llm_ttft").set(620.0)
-    SPAN_GAUGE.labels(span="llm_generation").set(850.0)
-except Exception:
-    PII_COUNTER = None
-    CACHE_SAVINGS_COUNTER = None
+from app.services.telemetry import langfuse_record_cache_hit
 
 logger = logging.getLogger(__name__)
 
@@ -109,12 +88,6 @@ async def query_compliance(request: QueryRequest):
 
     # 1. PII Redaction
     sanitized_prompt, pii_detected = redact_pii(request.query)
-    if PII_COUNTER and pii_detected:
-        for p_type in pii_detected:
-            try:
-                PII_COUNTER.labels(entity_type=p_type).inc()
-            except Exception:
-                pass
 
     # Determine model scope (Sovereign SLM vs Multi-Cloud Fleet)
     is_sovereign = getattr(request, "model_preference", "cloud") in ["sovereign-slm", "local", "private-slm", "sovereign"]
@@ -130,20 +103,24 @@ async def query_compliance(request: QueryRequest):
     )
 
     if cached_result:
-        if CACHE_SAVINGS_COUNTER:
-            try:
-                CACHE_SAVINGS_COUNTER.inc(0.0035)
-            except Exception:
-                pass
         latency = round((time.time() - start_time) * 1000, 2)
+        cache_trace_id = langfuse_record_cache_hit(
+            query=sanitized_prompt,
+            cached_result=cached_result,
+            endpoint_name="compliance-query",
+            session_id=request.session_id,
+            latency_ms=latency,
+        )
         return QueryResponse(
             answer=cached_result["answer"],
             citations=[Citation(**c) for c in cached_result["citations"]],
+            suggested_queries=cached_result.get("suggested_queries", []),
             pii_redacted=pii_detected,
             model_used=cached_result["model_used"],
             cached=True,
             latency_ms=latency,
-            corpus_version=CURRENT_CORPUS_VERSION
+            corpus_version=CURRENT_CORPUS_VERSION,
+            trace_id=cache_trace_id,
         )
 
     # 3. Multi-Agent Orchestration (Supervisor ➔ Retriever ➔ Auditor ➔ Synthesizer)
@@ -172,7 +149,9 @@ async def query_compliance(request: QueryRequest):
             model_used=model_used,
             department=request.department or "compliance",
             corpus_version=CURRENT_CORPUS_VERSION,
-            model_scope=model_scope
+            model_scope=model_scope,
+            trace_id=agent_output.get("trace_id"),
+            suggested_queries=suggested_queries,
         )
 
     latency = round((time.time() - start_time) * 1000, 2)
@@ -199,12 +178,6 @@ async def query_compliance_v2(request: QueryRequest):
 
     # 1. PII Redaction
     sanitized_prompt, pii_detected = redact_pii(request.query)
-    if PII_COUNTER and pii_detected:
-        for p_type in pii_detected:
-            try:
-                PII_COUNTER.labels(entity_type=p_type).inc()
-            except Exception:
-                pass
 
     # 2. Governed Semantic Vector Cache Lookup
     cached_result = lookup_semantic_cache(
@@ -214,20 +187,24 @@ async def query_compliance_v2(request: QueryRequest):
     )
 
     if cached_result:
-        if CACHE_SAVINGS_COUNTER:
-            try:
-                CACHE_SAVINGS_COUNTER.inc(0.0035)
-            except Exception:
-                pass
         latency = round((time.time() - start_time) * 1000, 2)
+        cache_trace_id = langfuse_record_cache_hit(
+            query=sanitized_prompt,
+            cached_result=cached_result,
+            endpoint_name="compliance-query-v2",
+            session_id=request.session_id,
+            latency_ms=latency,
+        )
         return QueryResponse(
             answer=cached_result["answer"],
             citations=[Citation(**c) for c in cached_result["citations"]],
+            suggested_queries=cached_result.get("suggested_queries", []),
             pii_redacted=pii_detected,
             model_used=f"{cached_result['model_used']}:cache-v2",
             cached=True,
             latency_ms=latency,
-            corpus_version=CURRENT_CORPUS_VERSION
+            corpus_version=CURRENT_CORPUS_VERSION,
+            trace_id=cache_trace_id,
         )
 
     # 3. LangGraph Multi-Agent StateGraph Execution
@@ -254,7 +231,9 @@ async def query_compliance_v2(request: QueryRequest):
             pii_redacted=pii_detected,
             model_used=model_used,
             department=request.department or "compliance",
-            corpus_version=CURRENT_CORPUS_VERSION
+            corpus_version=CURRENT_CORPUS_VERSION,
+            trace_id=agent_output.get("trace_id"),
+            suggested_queries=suggested_queries,
         )
 
     # 5. Record Retrieval Metrics for RAG Drift Monitor (Task 7)

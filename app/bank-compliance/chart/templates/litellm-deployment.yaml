@@ -22,9 +22,6 @@ spec:
       labels:
         app: litellm-proxy
       annotations:
-        prometheus.io/scrape: "true"
-        prometheus.io/port: "4000"
-        prometheus.io/path: "/metrics"
         # Force pod restart when ConfigMap changes (model routing updated)
         checksum/config: {{ include (print $.Template.BasePath "/litellm-configmap.yaml") . | sha256sum }}
     spec:

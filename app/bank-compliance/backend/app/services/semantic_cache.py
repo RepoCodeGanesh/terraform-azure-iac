@@ -143,7 +143,9 @@ def lookup_semantic_cache(
             "model_used": f"{best_match['model_used']} (semantic-cache-hit)",
             "similarity_score": round(best_score, 3),
             "cached": True,
-            "corpus_version": corpus_version
+            "corpus_version": corpus_version,
+            "trace_id": best_match.get("trace_id"),
+            "suggested_queries": best_match.get("suggested_queries", []),
         }
 
     _FINOPS_STATS["misses"] += 1
@@ -157,7 +159,9 @@ def store_semantic_cache(
     model_used: str,
     department: str = "compliance",
     corpus_version: str = CURRENT_CORPUS_VERSION,
-    model_scope: Optional[str] = "cloud"
+    model_scope: Optional[str] = "cloud",
+    trace_id: Optional[str] = None,
+    suggested_queries: Optional[List[str]] = None,
 ) -> None:
     """
     Stores a validated compliance query-response pair into the semantic cache.
@@ -181,6 +185,8 @@ def store_semantic_cache(
         "model_scope": model_scope,
         "department": department,
         "corpus_version": corpus_version,
+        "trace_id": trace_id,
+        "suggested_queries": suggested_queries or [],
         "created_at": time.time()
     }
 

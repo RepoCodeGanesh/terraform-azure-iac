@@ -110,6 +110,7 @@ State files are path-keyed — **git repo location does not affect state**.
 9. **Frequent Documentation & Confluence Maintenance:** Proactively update local markdown docs (`docs/confluence/`, `README.md`, `PROJECT_CONTEXT.md`) and keep live Atlassian Confluence (`HT` space) synchronized whenever code, infrastructure, or policies evolve.
 10. **Strict Declarative Infrastructure Lifecycle (Zero Out-of-Band Cloud Deletions):** Never perform manual or out-of-band resource deletions via Azure CLI (`az resource delete`, `az group delete`) or Portal clicks. All resource deprecations and deletions must be executed strictly declaratively: remove the resource from the `.tf` code and let Terraform destroy it via `terraform plan` and `terraform apply` (or through the unified CI/CD pipeline) to preserve remote state integrity and prevent out-of-band drift.
 11. **Strict Variable Separation (Zero Hardcoding in `variables.tf`):** Never define environment-specific values, Entra ID Principal Object IDs, subscription IDs, or tenant credentials as `default = "..."` inside `variables.tf`. `variables.tf` must strictly define schema and types only; all concrete values must reside exclusively in environment `.tfvars` files (`prod.tfvars`, `dev.tfvars`) and passed via `-var-file`.
+12. **Mandatory Visual Browser Verification:** Whenever changes affect the frontend UI, API responses rendered in the browser, or live endpoints (`bank.mytaxbot.site`, `www.mytaxbot.site`), always run an actual browser visual test (verifying rendered elements, network requests, and interactive flows) before closing the task.
 
 ---
 
@@ -123,14 +124,14 @@ State files are path-keyed — **git repo location does not affect state**.
 
 ## 🛠️ Operational Troubleshooting & Critical Guardrails
 
-> **Full Historical Incident Catalog (#1–#80):** Archived cleanly in [`docs/TROUBLESHOOTING.md`](../docs/TROUBLESHOOTING.md) (keep `.agents/AGENTS.md` concise so agent context is never truncated).
+> **Full Historical Incident Catalog (#1–#81):** Archived cleanly in [`docs/TROUBLESHOOTING.md`](../docs/TROUBLESHOOTING.md) (keep `.agents/AGENTS.md` concise so agent context is never truncated).
 
-| Area | Critical Guardrail (Summary of #1–#80) |
+| Area | Critical Guardrail (Summary of #1–#81) |
 |---|---|
 | **Terraform Roots** | Always run `terraform init -reconfigure -backend-config=backend.hcl -input=false` (`ARM_USE_OIDC=true`) and pass `-var-file=prod.tfvars`. Keep `variables.tf` schema-only (Rule #11). |
 | **APIM OpenAPI Sync** | Keep `workloads/bank-compliance-ai-aks/apim.tf` with `display_name = "BankCompliance AI API"` and `operations = {}`; CI/CD `az apim api import` owns the live operations without Terraform drift. |
 | **AKS Power State** | Start stopped AKS (`az aks start`) before any `terraform apply` or Helm upgrade; stop AKS (`az aks stop`) after verification so VM compute is `$0.00/hr` idle. |
-| **LiteLLM & K8s** | Never use `latency-based-routing` (Enterprise license crash); use `least-busy` or `simple-shuffle`. Keep internal web app routing (no public LB IP) and Grafana ClusterIP (`kubectl port-forward`). |
+| **LiteLLM & Observability** | Never use `latency-based-routing` (Enterprise license crash); use `least-busy` or `simple-shuffle`. Keep internal web app routing (no public LB IP) and use the two-layer observability stack (**Langfuse Cloud US** OTel v4/v5 + **Azure Container Insights** `law-ht-ss-p-cin-01`). |
 | **Cognitive Soft-Delete** | If OpenAI / Content Safety creation hits `FlagMustBeSetForRestore`, purge with `az cognitiveservices account purge`. |
 | **GitHub Actions** | Single quotes only in `${{ '...' }}`; no dynamic `secrets[matrix.*]`; pass values via step `env:`; resolve matrix targets in a setup job (`$GITHUB_OUTPUT` compact JSON); grant caller `actions: read` when calling reusable Checkov/SARIF workflows. |
 | **Azure SWA & Storage** | Keep `staticwebapp.config.json` inside Vite `public/`; pass exact secret name (`taxb-swa-deployment-token`); assign `Storage Blob Data Contributor` for WIF OIDC `azcopy`/blob sync. |
