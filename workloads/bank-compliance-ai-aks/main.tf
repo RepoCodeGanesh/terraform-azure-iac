@@ -41,7 +41,7 @@ data "azurerm_key_vault_secret" "cloudflare_api_token" {
 
 module "naming" {
   source         = "../../modules/naming"
-  resource_types = ["rg", "vnet", "aks", "uami", "stapp", "appi", "st"]
+  resource_types = ["rg", "vnet", "aks", "uami", "stapp", "st"]
   project        = var.project
   workload       = var.workload
   environment    = var.environment
@@ -55,17 +55,4 @@ resource "azurerm_resource_group" "bank_compliance" {
   name     = module.naming.names["rg"]
   location = var.location
   tags     = local.tags
-}
-
-# ─── Workload Application Insights (APM) ──────────────────────────────────────
-
-module "bank_compliance_appi" {
-  source = "../../modules/application_insights"
-
-  name                = module.naming.names["appi"]
-  location            = var.location
-  resource_group_name = azurerm_resource_group.bank_compliance.name
-  workspace_id        = data.azurerm_log_analytics_workspace.shared.id
-  application_type    = "web"
-  tags                = local.tags
 }

@@ -542,3 +542,47 @@ def langfuse_generation(
         _end_observation_with_duration(gen, latency_ms)
     except Exception as exc:
         logger.debug("Langfuse generation recording failed: %s", exc)
+
+
+def langfuse_record_cache_hit(
+    query: str,
+    cached_result: Dict[str, Any],
+    endpoint_name: str,
+    session_id: Optional[str],
+    latency_ms: float,
+) -> Optional[str]:
+    """Emits a lightweight Langfuse trace for semantic-cache hits and returns its trace_id."""
+    trace_id = None
+    try:
+        with langfuse_trace(
+            name=f"{endpoint_name}-cache-hit",
+            session_id=session_id or "default-session",
+            input_data={"query": query},
+            metadata={
+                "cached": True,
+                "model_used": cached_result.get("model_used"),
+                "similarity_score": cached_result.get("similarity_score"),
+                "corpus_version": cached_result.get("corpus_version"),
+            },
+        ) as trace:
+            trace_id = langfuse_get_trace_id(trace)
+            langfuse_update_trace(
+                trace,
+                output={"answer_preview": (cached_result.get("answer") or "")[:300]},
+                metadata={
+                    "cached": True,
+                    "latency_ms": latency_ms,
+                    "cost_usd": 0.0,
+                },
+            )
+            if trace_id:
+                langfuse_score_trace(
+                    name="cache_hit",
+                    value=1.0,
+                    trace_id=trace_id,
+                    comment="Semantic vector cache hit",
+                    data_type="NUMERIC",
+                )
+    except Exception as exc:
+        logger.debug("Cache-hit Langfuse trace skipped: %s", exc)
+    return trace_id or cached_result.get("trace_id")

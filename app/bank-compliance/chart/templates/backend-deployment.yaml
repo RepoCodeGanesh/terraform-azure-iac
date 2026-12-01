@@ -1,6 +1,6 @@
 {{/*
 BankCompliance AI Backend Deployment (FastAPI Application)
-Features: Azure Workload Identity, Prometheus Scraping (:8000/metrics), Liveness/Readiness Probes
+Features: Azure Workload Identity, Langfuse OTel v4/v5 Tracing, Liveness/Readiness Probes
 */}}
 apiVersion: apps/v1
 kind: Deployment
@@ -27,11 +27,6 @@ spec:
     metadata:
       labels:
         app: bankc-backend
-      annotations:
-        # Automated Prometheus telemetry scraping
-        prometheus.io/scrape: "true"
-        prometheus.io/port: "8000"
-        prometheus.io/path: "/metrics"
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
       # Allow 30s for in-flight requests to drain before forced kill.

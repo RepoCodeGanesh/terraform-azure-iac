@@ -94,23 +94,6 @@ output "apim_gateway_url" {
   value       = startswith(data.azurerm_api_management.shared.gateway_url, "https://") ? "${data.azurerm_api_management.shared.gateway_url}/bankc" : "https://${data.azurerm_api_management.shared.gateway_url}/bankc"
 }
 
-output "app_insights_name" {
-  description = "The name of the dedicated Application Insights instance for BankCompliance."
-  value       = module.bank_compliance_appi.name
-}
-
-output "app_insights_connection_string" {
-  description = "Connection string for Application Insights OpenTelemetry."
-  value       = module.bank_compliance_appi.connection_string
-  sensitive   = true
-}
-
-output "app_insights_instrumentation_key" {
-  description = "Instrumentation key for Application Insights."
-  value       = module.bank_compliance_appi.instrumentation_key
-  sensitive   = true
-}
-
 output "storage_account_name" {
   description = "The name of the dedicated Regulatory Data Lake storage account."
   value       = module.bankc_storage.name
