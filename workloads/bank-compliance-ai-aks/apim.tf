@@ -18,24 +18,13 @@ module "bankc_apim_api" {
   backend_url              = "http://bankc-api-ht-cin.centralindia.cloudapp.azure.com"
   backend_description      = "APIM backend for BankCompliance AKS backend"
   api_name                 = "bankc-compliance-api"
-  display_name             = "BankCompliance AI — Regulatory Copilot"
+  display_name             = "BankCompliance AI API"
   path                     = "bankc"
   backend_timeout          = 180
 
-  operations = {
-    # ─── Governed Catch-All Proxy (Universal Microservice Routing) ────────────
-    # Automatically routes ANY new or dynamic FastAPI endpoint, FastMCP SSE route,
-    # or parameterized sub-path (e.g. /graph/traverse/{item_id}) without requiring
-    # manual ARM operation schema definitions or causing 404s.
-    # Note: Detailed microservice endpoints (all 42 routes) are published dynamically
-    # via `az apim api import` with /openapi.json in app-bank-compliance.yml.
-    "all-routes-proxy" = {
-      display_name = "Backend Microservice Route Proxy"
-      method       = "*"
-      url_template = "/*"
-      description  = "Governed edge pass-through for all FastAPI & FastMCP microservice endpoints"
-    }
-  }
+  # FastAPI & FastMCP operations are published directly from /openapi.json via `az apim api import` in CI/CD.
+  # Keeping Terraform operations empty prevents drift/overwrite against the live 42-route OpenAPI spec.
+  operations = {}
 }
 
 # ─── State Migration: Move legacy top-level APIM resources into module ─────────

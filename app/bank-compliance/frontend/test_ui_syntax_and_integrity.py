@@ -86,6 +86,16 @@ class TestUIComponentsIntegrity(unittest.TestCase):
             "ChatWindow should contain Architecture Inspector button text"
         )
 
+    def test_chatwindow_wires_langfuse_feedback(self):
+        """Verify ChatWindow.jsx captures trace_id and wires /compliance/feedback buttons."""
+        chat_path = os.path.join(COMPONENTS_DIR, "ChatWindow.jsx")
+        with open(chat_path, "r", encoding="utf-8") as f:
+            content = f.read()
+
+        self.assertIn("trace_id", content)
+        self.assertIn("/compliance/feedback", content)
+        self.assertIn("submitFeedback", content)
+
     def test_balanced_jsx_braces_across_all_components(self):
         """Verify curly braces, brackets, and parentheses are well-balanced in all JSX files."""
         for root, _, files in os.walk(SRC_DIR):

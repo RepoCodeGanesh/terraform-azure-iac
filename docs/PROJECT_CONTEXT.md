@@ -127,7 +127,7 @@ Current status:
 - `platform/hub`: complete.
 - `platform/shared-services`: complete (Key Vault with dynamic AI endpoint registry, APIM, Log Analytics, Content Safety, OpenAI live; RBAC Admin role assigned).
 - `workloads/tax-advisor`: complete (Serverless Function App + Cosmos + AI Search + Cloudflare DNS `www.mytaxbot.site` automated).
-- `workloads/bank-compliance-ai-aks`: complete (AKS `Standard_B4ms` + Spoke VNet + APIM Gateway + Cloudflare DNS `bank.mytaxbot.site` automated).
+- `workloads/bank-compliance-ai-aks`: complete (AKS `Standard_D4als_v6` + Spoke VNet + APIM Gateway + Cloudflare DNS `bank.mytaxbot.site` automated).
 - `app/tax-advisor`: complete (React UI + Python backend + APIM rate limiting + custom domain live).
 - `app/bank-compliance`: complete (React SPA + FastAPI backend + LiteLLM + Qdrant Vector DB live).
 - `pipelines/`: active and verified across both GitHub Actions and Azure DevOps with dedicated OIDC federated credentials.
@@ -169,7 +169,7 @@ Tenant ID: `4cef0d84-84d6-4ed0-8abe-773b015bcf99`
 | :--- | :--- | :--- | :--- |
 | **API Management** | AI Prompt Gateway & Rate Limiting | `Consumption_0` | **$0 / month** |
 | **App Service Plan** | Function App Host | `F1` (Free) / `B1` | **$0 – $13 / month** |
-| **AKS Cluster** | BankCompliance Multi-Agent Host | `Free` tier (`Standard_B4ms` Ephemeral OS) | **$0 idle** (~₹25/day active) |
+| **AKS Cluster** | BankCompliance Multi-Agent Host | `Free` tier (`Standard_D4als_v6`, 4 vCPU / 8 GiB, Ephemeral OS) | **$0 idle** (`$0.104/hr` active) |
 | **Container Storage** | Qdrant Vector DB Persistent Disk | Azure Managed Disk CSI (`4Gi`) | **~$0.15 / month** (₹12/mo) |
 | **Log Analytics** | Central Application Telemetry | `PerGB2018` (30-day retention) | Pay-as-you-go |
 | **Storage Account** | Terraform `.tfstate` & Functions | `Standard_LRS` | Pennies / month |
@@ -199,6 +199,7 @@ Keep Terraform roots separate. Do not merge state:
 - **Automated Versioning (SemVer) Guide:** [docs/workflows-and-governance/AUTOMATED_VERSIONING_GUIDE.md](workflows-and-governance/AUTOMATED_VERSIONING_GUIDE.md)
 - **Reusable App Workflow Guide:** [docs/workflows-and-governance/REUSABLE_APP_WORKFLOW_GUIDE.md](workflows-and-governance/REUSABLE_APP_WORKFLOW_GUIDE.md)
 - **AKS Hybrid Observability Guide:** [docs/workflows-and-governance/AKS_HYBRID_OBSERVABILITY_GUIDE.md](workflows-and-governance/AKS_HYBRID_OBSERVABILITY_GUIDE.md)
+- **Operational Troubleshooting Runbook (#1–#80):** [docs/TROUBLESHOOTING.md](TROUBLESHOOTING.md)
 - **BankCompliance Troubleshooting & Learnings:** [docs/confluence/11-bank-compliance-troubleshooting-learnings.md](confluence/11-bank-compliance-troubleshooting-learnings.md)
 - **Milestone Archives (Phases 9 & 10):** [docs/archive/README.md](archive/README.md)
 
@@ -221,7 +222,7 @@ The following capabilities were added as part of the LLMOps Skill Bridge to qual
 | **S3 — Trivy CVE Scanning** | CI/CD container image security scan → GitHub Code Scanning | `.github/workflows/app-bank-compliance.yml` |
 | **S1 — Pod Security Context** | CIS K8s: non-root, drop ALL caps, no escalation | `k8s/backend-deployment.yaml` |
 | **O2 — Azure Monitor KQL Workbook** | 4-panel: Request Rate, Latency P50/P95/P99, Qdrant, Pod Timeline | `platform/shared-services/observability.tf` |
-| **O1 — Langfuse LLM Tracing** | Per-agent waterfall traces (50k free/month, graceful no-op if keys absent) | `backend/app/services/telemetry.py`, `core/telemetry.py`, `orchestrator.py`, `orchestrator_v2.py`, `chart/templates/langfuse-secret.yaml` |
+| **O1 — Langfuse LLM Tracing** | Per-agent OTel v4/v5 waterfall traces, latency/cost attribution & `POST /compliance/feedback` UI thumbs up/down (50k free/month, graceful no-op if keys absent) | `backend/app/services/telemetry.py`, `core/telemetry.py`, `orchestrator.py`, `orchestrator_v2.py`, `frontend/src/components/ChatWindow.jsx`, `chart/templates/langfuse-secret.yaml` |
 | **A3 — Ollama SLM initContainer** | `qwen2.5:0.5b` pre-pulled via initContainer; sub-second inference post-init | `k8s/inference/private-slm-deployment.yaml` |
 | **G2 — Token Budget Circuit Breaker** | In-memory daily token counter; auto-resets UTC midnight | `backend/app/services/agents/orchestrator.py` |
 | **A2 — FastMCP Server** | Helm-managed internal SSE server; backend proxies RBI tools over MCP and CI/CD smoke-tests calls and resource use | `backend/app/services/mcp_server.py`, `chart/templates/mcp-server.yaml` |
