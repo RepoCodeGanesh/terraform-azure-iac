@@ -13,7 +13,7 @@ This directory contains the operational runbooks and engineering specifications 
 | **[BRANCHING_STRATEGY.md](BRANCHING_STRATEGY.md)** | **Enterprise GitFlow & PR Governance** | Branching model (`main`, `develop`, `feature/*`, `release/*`), merge requirements, and CI/CD triggers. |
 | **[AUTOMATED_VERSIONING_GUIDE.md](AUTOMATED_VERSIONING_GUIDE.md)** | **Semantic Versioning (SemVer)** | Automated Git tag calculation (`vX.Y.Z`) via Conventional Commits and automated GitHub release generation. |
 | **[REUSABLE_APP_WORKFLOW_GUIDE.md](REUSABLE_APP_WORKFLOW_GUIDE.md)** | **Caller/Called Reusable Workflows** | Decoupled 4-stage GitHub Actions architecture (`app-sec-scan`, parallel deploy/sync, CORS config, and SemVer release). |
-| **[AKS_HYBRID_OBSERVABILITY_GUIDE.md](AKS_HYBRID_OBSERVABILITY_GUIDE.md)** | **AKS Hybrid Observability** | Azure Container Insights (native KQL) + self-hosted Prometheus & Grafana (6-pillar GenAIOps metrics) at near-zero cost. |
+| **[AKS_HYBRID_OBSERVABILITY_GUIDE.md](AKS_HYBRID_OBSERVABILITY_GUIDE.md)** | **AKS & LLMOps Observability** | Lean 2-layer architecture: Azure Container Insights (`law-ht-ss-p-cin-01` KQL) + Langfuse Cloud US (OTel `gen_ai.*` traces & feedback) at `$0` base cost. |
 
 ---
 

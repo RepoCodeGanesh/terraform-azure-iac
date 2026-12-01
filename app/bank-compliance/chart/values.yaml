@@ -43,10 +43,11 @@ backend:
     langfuseTracingEnabled: "true"
     dailyTokenBudget: "500000"
 
-# Internal FastMCP regulatory-search service
+# Internal FastMCP regulatory-search service (Streamable HTTP + Bearer Auth)
 mcp:
   replicaCount: 1
-  serverUrl: "http://bankc-mcp-server:8080/sse"
+  transport: "streamable-http"
+  serverUrl: "http://bankc-mcp-server:8080/mcp"
   resources:
     requests:
       cpu: 5m
@@ -54,6 +55,22 @@ mcp:
     limits:
       cpu: 200m
       memory: 200Mi
+
+# Qdrant Vector DB (Hybrid Dense+Sparse RRF Search & Persistent Semantic Cache)
+qdrant:
+  replicaCount: 1
+  image:
+    repository: qdrant/qdrant
+    tag: v1.12.1
+  storageClass: "managed-csi"
+  storageSize: "4Gi"
+  resources:
+    requests:
+      cpu: 5m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
 
 # LiteLLM AI Gateway Proxy
 litellm:
@@ -91,3 +108,4 @@ secrets:
   groqApiKey: ""
   langfusePublicKey: ""
   langfuseSecretKey: ""
+  mcpAuthToken: ""

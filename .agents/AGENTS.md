@@ -117,19 +117,19 @@ State files are path-keyed — **git repo location does not affect state**.
 ## Core Architecture & Platform Standards
 
 * **AI Platform & Security (`CAF` + `WIF`):** 4-Subscription CAF Enterprise Landing Zone (`bootstrap`, `hub`, `shared-services`, `apps-prod`) using Entra ID OIDC WIF zero-secret pipelines, private DNS zones in Hub (`privatelink.vaultcore.azure.net`, `cognitiveservices`, `search`), Defender for Cloud Free CSPM, Key Vault `AuditEvent` streaming to `law-ht-ss-p-cin-01`, and $15/mo budgets across all 4 subscriptions alerting `richtextforganesh@outlook.com`.
-* **GenAIOps & Multi-Agent RAG:** 4-microagent LangGraph StateGraph (Supervisor → Retriever → Auditor Reflection → Synthesizer), sub-10ms semantic cache, LiteLLM (`least-busy`, Gemini primary + Azure OpenAI `gpt-5.4-nano` failover on 429), FastMCP internal SSE server, and dormant `0/0` inference manifests (`k8s/inference/`) kept for Phase A3 / LoRA pipelines.
-* **LLMOps, DataOps & DevSecOps:** Langfuse OTel v4/v5 waterfall tracing + UI `POST /compliance/feedback`, Ragas Triad CI/CD gate (pyramid in [`docs/platform-guide/11-enterprise-genai-evaluation-and-testing-framework.md`](../docs/platform-guide/11-enterprise-genai-evaluation-and-testing-framework.md)), DPDP PII masking, 3-layer domain centroid guardrail, Qdrant 4GB CSI HNSW disk, Checkov `.checkov.yaml` (`#checkov:skip=CKV_AZURE_XX: "justification"`), and hybrid AVM (`modules/search_service`) + hardened native `azurerm ~> 4.0` modules (`aks`, `key_vault`, `network`, etc.).
+* **GenAIOps & Multi-Agent RAG:** 4-microagent LangGraph StateGraph (Supervisor → Retriever → Auditor Reflection → Synthesizer), 2-tier L1 RAM + L2 Qdrant semantic cache, LiteLLM (`least-busy`, Gemini primary + Azure OpenAI `gpt-5.4-nano` failover on 429), authenticated Streamable HTTP FastMCP server (`/mcp`), and dormant `0/0` inference manifests (`k8s/inference/`) kept for Phase A3 / LoRA pipelines.
+* **LLMOps, DataOps & DevSecOps:** Langfuse OTel v4/v5 waterfall tracing (`gen_ai.*` attributes) + UI `POST /compliance/feedback`, Ragas Triad CI/CD gate (pyramid in [`docs/platform-guide/11-enterprise-genai-evaluation-and-testing-framework.md`](../docs/platform-guide/11-enterprise-genai-evaluation-and-testing-framework.md)), DPDP PII masking, 3-layer domain centroid guardrail, Qdrant 4GB `managed-csi` Hybrid RRF (`768-dim` dense + sparse) disk, Checkov `.checkov.yaml` (`#checkov:skip=CKV_AZURE_XX: "justification"`), and hybrid AVM (`modules/search_service`) + hardened native `azurerm ~> 4.0` modules (`aks`, `key_vault`, `network`, etc.).
 
 ---
 
 ## 🛠️ Operational Troubleshooting & Critical Guardrails
 
-> **Full Historical Incident Catalog (#1–#81):** Archived cleanly in [`docs/TROUBLESHOOTING.md`](../docs/TROUBLESHOOTING.md) (keep `.agents/AGENTS.md` concise so agent context is never truncated).
+> **Full Historical Incident Catalog (#1–#82):** Archived cleanly in [`docs/TROUBLESHOOTING.md`](../docs/TROUBLESHOOTING.md) (keep `.agents/AGENTS.md` concise so agent context is never truncated).
 
-| Area | Critical Guardrail (Summary of #1–#81) |
+| Area | Critical Guardrail (Summary of #1–#82) |
 |---|---|
 | **Terraform Roots** | Always run `terraform init -reconfigure -backend-config=backend.hcl -input=false` (`ARM_USE_OIDC=true`) and pass `-var-file=prod.tfvars`. Keep `variables.tf` schema-only (Rule #11). |
-| **APIM OpenAPI Sync** | Keep `workloads/bank-compliance-ai-aks/apim.tf` with `display_name = "BankCompliance AI API"` and `operations = {}`; CI/CD `az apim api import` owns the live operations without Terraform drift. |
+| **APIM OpenAPI Sync** | Keep `workloads/bank-compliance-ai-aks/apim.tf` with `display_name = "BankCompliance AI API"` and `operations = {}`; CI/CD `az apim api import` owns live routes. Keep `enable_llm_token_policies = false` on `Consumption_0` (`llm-token-limit` requires `Basic v2+`). |
 | **AKS Power State** | Start stopped AKS (`az aks start`) before any `terraform apply` or Helm upgrade; stop AKS (`az aks stop`) after verification so VM compute is `$0.00/hr` idle. |
 | **LiteLLM & Observability** | Never use `latency-based-routing` (Enterprise license crash); use `least-busy` or `simple-shuffle`. Keep internal web app routing (no public LB IP) and use the two-layer observability stack (**Langfuse Cloud US** OTel v4/v5 + **Azure Container Insights** `law-ht-ss-p-cin-01`). |
 | **Cognitive Soft-Delete** | If OpenAI / Content Safety creation hits `FlagMustBeSetForRestore`, purge with `az cognitiveservices account purge`. |

@@ -545,3 +545,11 @@
   1. Updated `semantic_cache.py` and `routes.py` (`_emit_cache_hit_trace`) so both live and cached responses emit a Langfuse OTel v4/v5 trace (`cache_hit` score + non-null `trace_id`) and preserve `suggested_queries`.
   2. Updated `ChatWindow.jsx` to display a subtle `Langfuse OTel` trace pill on traced answers and always render the 👍/👎 feedback bar below `VERIFIED REGULATORY SOURCES` on all assistant determinations (`idx > 0`).
   3. Standardized BankCompliance observability cleanly on two layers (**Langfuse Cloud US** for LLM OTel traces + **Azure Container Insights `law-ht-ss-p-cin-01`** for AKS infra logs) by declaratively removing unused `module "bank_compliance_appi"`, `prometheus-fastapi-instrumentator`, `azure-monitor-opentelemetry`, `prometheus.io/*` annotations, and `allow-monitoring.yaml`.
+
+### 82. Qdrant Missing from Helm Release, Dummy Vector Indexing & APIM Consumption Token Policy Constraint
+* **Symptom:** `qdrant` StatefulSet was absent in AKS (`ConnectError` inside `bankc-backend` causing silent keyword-only fallback), `upsert_clauses_to_qdrant()` inserted placeholder zero-vectors (`[0.0] * 1536`), and standalone `k8s/qdrant/qdrant.yaml` referenced a non-existent `managed-csi-tagged` StorageClass. Separately, APIM Consumption tier (`Consumption_0`) rejects stateful `llm-token-limit` / `llm-emit-token-metric` policies (which require `Basic v2+`).
+* **Root Cause:** Qdrant was left outside `app/bank-compliance/chart/templates/`, `qdrant_service.py` had not been wired to real embeddings or Qdrant RRF hybrid search, and `semantic_cache.py` existed only in ephemeral RAM.
+* **Resolution:**
+  1. Added `chart/templates/qdrant.yaml` (`qdrant/qdrant:v1.12.1`, `storageClass: managed-csi`, `4Gi` PVC) and allowed `bankc-mcp-server` Qdrant egress in `allow-backend-to-qdrant.yaml`.
+  2. Upgraded `qdrant_service.py` to Gemini `gemini-embedding-001` (`768-dim`) dense + `SparseVector` BM25/TF Named Vectors with `Fusion.RRF`, and backed `semantic_cache.py` with persistent Qdrant collection `semantic_cache_entries`.
+  3. Upgraded `modules/apim_api` with Consumption-safe `<rate-limit>` + `X-AI-Gateway` headers plus opt-in `enable_llm_token_policies = false` toggle for `Basic v2+`, and migrated `bankc-mcp-server` to authenticated **Streamable HTTP** (`/mcp`, `StaticTokenVerifier`).

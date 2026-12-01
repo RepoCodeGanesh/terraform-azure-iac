@@ -21,10 +21,12 @@ metadata:
     description: "backend → qdrant:6333/6334 for vector search and RAG retrieval"
     security: "zero-trust-east-west"
 spec:
-  # Egress rule: backend is allowed to initiate connections to qdrant
+  # Egress rule: backend and MCP server can initiate connections to qdrant
   podSelector:
-    matchLabels:
-      app: bankc-backend
+    matchExpressions:
+      - key: app
+        operator: In
+        values: ["bankc-backend", "bankc-mcp-server"]
   policyTypes:
     - Egress
   egress:
@@ -38,14 +40,14 @@ spec:
         - port: 6334
           protocol: TCP
 ---
-# Ingress rule: qdrant accepts connections FROM backend
+# Ingress rule: qdrant accepts connections FROM backend and MCP server
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: allow-qdrant-ingress-from-backend
   namespace: bank-compliance
   annotations:
-    description: "qdrant accepts ingress from bankc-backend only"
+    description: "qdrant accepts ingress from bankc-backend and bankc-mcp-server"
     security: "zero-trust-east-west"
 spec:
   podSelector:
@@ -56,8 +58,10 @@ spec:
   ingress:
     - from:
         - podSelector:
-            matchLabels:
-              app: bankc-backend
+            matchExpressions:
+              - key: app
+                operator: In
+                values: ["bankc-backend", "bankc-mcp-server"]
       ports:
         - port: 6333
           protocol: TCP

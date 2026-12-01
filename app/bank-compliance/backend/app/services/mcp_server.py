@@ -21,6 +21,7 @@ MCP Tool exposed:
 
 import asyncio
 import logging
+import os
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger("BankCompliance-MCP")
@@ -42,6 +43,16 @@ except ImportError:
         "Install with: pip install 'fastmcp>=2.0.0,<3.0.0'"
     )
 
+try:
+    from fastmcp.server.auth import StaticTokenVerifier  # type: ignore
+except ImportError:
+    StaticTokenVerifier = None
+
+try:
+    from app.core.telemetry import trace_agent_span
+except ImportError:
+    trace_agent_span = None
+
 # Import the existing regulatory search function
 try:
     from app.services.qdrant_service import search_rbi_clauses
@@ -51,6 +62,21 @@ except ImportError:
     logger.warning("QdrantService not available — MCP server will return empty results")
     _search_fn = None
 
+# ── Zero-Trust Bearer Token Auth (Internal ClusterIP Service Auth) ────────────
+_mcp_auth_token = os.getenv("MCP_AUTH_TOKEN", "").strip()
+_mcp_auth_provider = None
+if _mcp_auth_token and StaticTokenVerifier is not None:
+    _mcp_auth_provider = StaticTokenVerifier(
+        tokens={
+            _mcp_auth_token: {
+                "client_id": "bankc-backend",
+                "scopes": ["rbi:read"],
+            }
+        },
+        required_scopes=["rbi:read"],
+    )
+    logger.info("🔒 FastMCP Bearer Token verification enabled (scope=rbi:read)")
+
 # ── FastMCP Server Definition ─────────────────────────────────────────────────
 mcp = FastMCP(
     name="BankCompliance Regulatory Intelligence",
@@ -59,6 +85,7 @@ mcp = FastMCP(
         "and Circulars. Use search_rbi_regulations to find precise regulatory clauses "
         "before answering any Indian banking compliance question."
     ),
+    auth=_mcp_auth_provider,
 )
 
 
@@ -86,11 +113,14 @@ async def search_rbi_regulations(query: str, top_k: int = 5) -> list[RegulatoryC
         logger.error("search_rbi_clauses not available — returning empty results")
         return []
 
-    # Clamp top_k to sane bounds
     top_k = max(1, min(int(top_k), 10))
-
     try:
-        results = await _search_fn(query=query, limit=top_k)
+        if trace_agent_span is not None:
+            with trace_agent_span("execute_tool", "FastMCP", "mcp-streamable-http") as span:
+                span.set_attribute("gen_ai.tool.name", "search_rbi_regulations")
+                results = await _search_fn(query=query, limit=top_k)
+        else:
+            results = await _search_fn(query=query, limit=top_k)
         return [
             RegulatoryClause(
                 circular_no=r.get("circular_no", ""),
@@ -132,12 +162,11 @@ async def list_regulatory_domains() -> list[str]:
 
 # ── Entry Point ───────────────────────────────────────────────────────────────
 if __name__ == "__main__":
-    import os
-    transport = os.getenv("MCP_TRANSPORT", "sse")
+    transport = os.getenv("MCP_TRANSPORT", "streamable-http").strip().lower()
     host = os.getenv("MCP_HOST", "0.0.0.0")
     port = int(os.getenv("MCP_PORT", "8080"))
-    logger.info("Starting BankCompliance MCP Server (transport=%s, host=%s, port=%d)", transport, host, port)
-    if transport == "sse":
-        mcp.run(transport="sse", host=host, port=port)
+    logger.info("Starting BankCompliance MCP Server (transport=%s, host=%s, port=%d, auth=%s)", transport, host, port, bool(_mcp_auth_provider))
+    if transport in ("streamable-http", "http", "sse"):
+        mcp.run(transport=transport, host=host, port=port)
     else:
         mcp.run(transport=transport)

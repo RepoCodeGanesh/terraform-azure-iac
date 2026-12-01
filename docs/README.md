@@ -19,7 +19,7 @@ Welcome to the **Enterprise Azure AI Landing Zone** documentation repository. Th
 * **[BRANCHING_STRATEGY.md](workflows-and-governance/BRANCHING_STRATEGY.md)**: Git branching strategy (`main`, `develop`, `feature/*`, `release/*`, `hotfix/*`), pull request merge requirements, and environment deployments.
 * **[AUTOMATED_VERSIONING_GUIDE.md](workflows-and-governance/AUTOMATED_VERSIONING_GUIDE.md)**: Automated Semantic Versioning (SemVer) guide via Conventional Commits.
 * **[REUSABLE_APP_WORKFLOW_GUIDE.md](workflows-and-governance/REUSABLE_APP_WORKFLOW_GUIDE.md)**: Enterprise Caller/Called Reusable Workflow Pattern guide for GitHub Actions applications.
-* **[AKS_HYBRID_OBSERVABILITY_GUIDE.md](workflows-and-governance/AKS_HYBRID_OBSERVABILITY_GUIDE.md)**: Prometheus & Grafana 6-pillar GenAIOps observability guide with native Azure Container Insights.
+* **[AKS_HYBRID_OBSERVABILITY_GUIDE.md](workflows-and-governance/AKS_HYBRID_OBSERVABILITY_GUIDE.md)**: Lean 2-layer AKS & LLMOps observability guide (`Azure Container Insights` + `Langfuse OTel`).
 * **[BankCompliance Troubleshooting & Learnings](confluence/11-bank-compliance-troubleshooting-learnings.md)**: Authoritative 12-issue engineering learnings, root causes, and solutions for AKS, APIM, LiteLLM, and Static Web Apps.
 
 ---
@@ -36,7 +36,7 @@ Detailed step-by-step operational guides for provisioning and operating the Azur
 | **[04-naming-and-standards.md](platform-guide/04-naming-and-standards.md)** | Resource naming conventions (CAF pattern `rg-ht-taxb-p-cin-01`), region codes, and tagging rules. |
 | **[05-troubleshooting-guide.md](platform-guide/05-troubleshooting-guide.md)** | Known apply risks, Azure OpenAI quota errors, VNet peering locks, and APIM CORS fixes. |
 | **[06-blue-green-deployment-guide.md](platform-guide/06-blue-green-deployment-guide.md)** | Zero-downtime Function App & Static Web App deployment strategies. |
-| **[07-monitoring-telemetry-guide.md](platform-guide/07-monitoring-telemetry-guide.md)** | Application Insights, Log Analytics queries, and APIM request rate limiting telemetry. |
+| **[07-monitoring-telemetry-guide.md](platform-guide/07-monitoring-telemetry-guide.md)** | Langfuse OTel, Container Insights AMA, Log Analytics queries, and APIM telemetry. |
 | **[08-azure-rag-architectural-patterns.md](platform-guide/08-azure-rag-architectural-patterns.md)** | Master RAG taxonomy, 6 architectures, adoption lifecycle matrix, and architectural decision tree. |
 | **[09-multi-cloud-ai-gateway-and-fallback-guide.md](platform-guide/09-multi-cloud-ai-gateway-and-fallback-guide.md)** | Multi-Cloud AI Gateway (Gemini Primary $0 + Azure OpenAI Standby Fallback). |
 | **[10-enterprise-ai-engineering-backlog-and-roadmap.md](platform-guide/10-enterprise-ai-engineering-backlog-and-roadmap.md)** | Enterprise AI Platform Engineering Roadmap & Phased Gap Analysis. |

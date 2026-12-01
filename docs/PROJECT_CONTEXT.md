@@ -225,7 +225,7 @@ The following capabilities were added as part of the LLMOps Skill Bridge to qual
 | **O1 — Langfuse LLM Tracing** | Per-agent OTel v4/v5 waterfall traces, latency/cost attribution & `POST /compliance/feedback` UI thumbs up/down (50k free/month, graceful no-op if keys absent) | `backend/app/services/telemetry.py`, `core/telemetry.py`, `orchestrator.py`, `orchestrator_v2.py`, `frontend/src/components/ChatWindow.jsx`, `chart/templates/langfuse-secret.yaml` |
 | **A3 — Ollama SLM initContainer** | `qwen2.5:0.5b` pre-pulled via initContainer; sub-second inference post-init | `k8s/inference/private-slm-deployment.yaml` |
 | **G2 — Token Budget Circuit Breaker** | In-memory daily token counter; auto-resets UTC midnight | `backend/app/services/agents/orchestrator.py` |
-| **A2 — FastMCP Server** | Helm-managed internal SSE server; backend proxies RBI tools over MCP and CI/CD smoke-tests calls and resource use | `backend/app/services/mcp_server.py`, `chart/templates/mcp-server.yaml` |
+| **A2 — FastMCP Server** | Helm-managed internal **Streamable HTTP** (`/mcp`) server with Bearer token verification (`StaticTokenVerifier`); backend proxies RBI tools over MCP and CI/CD smoke-tests calls | `backend/app/services/mcp_server.py`, `mcp_client.py`, `chart/templates/mcp-server.yaml`, `mcp-secret.yaml` |
 | **S5 — AI Red-Team Report** | 10 attack patterns, 4-layer defence documented, 100% interception | `docs/ai-red-team-report.md` |
 
 ### New Resume Headline (Phase 11)

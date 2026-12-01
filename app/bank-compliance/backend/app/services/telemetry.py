@@ -26,7 +26,30 @@ from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 from typing import Any, Dict, Generator, Optional, Tuple
 
+from app.core.telemetry import infer_genai_provider
+
 logger = logging.getLogger("BankCompliance-Langfuse")
+
+
+def _build_genai_metadata(
+    operation_name: str,
+    model: Optional[str],
+    usage_details: Optional[Dict[str, int]] = None,
+    extra: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Attaches standard OpenTelemetry GenAI Semantic Convention (`gen_ai.*`) keys."""
+    meta: Dict[str, Any] = dict(extra or {})
+    if model:
+        meta["model"] = model
+        meta["gen_ai.request.model"] = model
+        meta["gen_ai.provider.name"] = infer_genai_provider(model)
+    meta["gen_ai.operation.name"] = operation_name
+    if usage_details:
+        if "input" in usage_details:
+            meta["gen_ai.usage.input_tokens"] = usage_details["input"]
+        if "output" in usage_details:
+            meta["gen_ai.usage.output_tokens"] = usage_details["output"]
+    return meta
 
 # Verified per-token USD rates matching LiteLLM /model/info registry (fallback when response header omitted)
 _MODEL_TOKEN_COSTS_USD: Dict[str, Tuple[float, float]] = {
@@ -438,8 +461,12 @@ def finalize_generation_observation(
         if cost_details:
             update_kwargs["cost_details"] = cost_details
 
-        obs_meta: Dict[str, Any] = dict(metadata or {})
-        obs_meta["model"] = model
+        obs_meta = _build_genai_metadata(
+            operation_name="chat",
+            model=model,
+            usage_details=usage_details,
+            extra=metadata,
+        )
         if resolved_latency_ms is not None:
             obs_meta["duration_ms"] = round(float(resolved_latency_ms), 2)
         if obs_meta:
@@ -471,11 +498,11 @@ def langfuse_span(
         return
 
     try:
-        span_meta = {
-            "agent": agent_name,
-            "model": model,
-            **(metadata or {}),
-        }
+        span_meta = _build_genai_metadata(
+            operation_name=name,
+            model=model,
+            extra={"agent": agent_name, **(metadata or {})},
+        )
         if latency_ms is not None:
             span_meta["duration_ms"] = round(latency_ms, 2)
 
@@ -535,8 +562,14 @@ def langfuse_generation(
             gen_kwargs["usage_details"] = usage_details
         if cost_details:
             gen_kwargs["cost_details"] = cost_details
+        gen_meta = _build_genai_metadata(
+            operation_name="chat",
+            model=model,
+            usage_details=usage_details,
+        )
         if latency_ms is not None:
-            gen_kwargs["metadata"] = {"duration_ms": round(latency_ms, 2)}
+            gen_meta["duration_ms"] = round(latency_ms, 2)
+        gen_kwargs["metadata"] = gen_meta
 
         gen = active_trace.start_observation(**gen_kwargs)
         _end_observation_with_duration(gen, latency_ms)

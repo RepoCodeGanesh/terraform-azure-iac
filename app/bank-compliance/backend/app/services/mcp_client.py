@@ -7,12 +7,22 @@ import os
 from typing import Any, Dict, List
 
 from fastmcp import Client
-from fastmcp.client.transports import SSETransport
+from fastmcp.client.transports import SSETransport, StreamableHttpTransport
 
 logger = logging.getLogger("BankCompliance-MCPClient")
 
-MCP_SERVER_URL = os.getenv("MCP_SERVER_URL", "http://bankc-mcp-server:8080/sse")
+MCP_SERVER_URL = os.getenv("MCP_SERVER_URL", "http://bankc-mcp-server:8080/mcp")
 REGULATORY_MCP_TOOLS = {"search_rbi_regulations", "list_regulatory_domains"}
+
+
+def _build_mcp_transport():
+    """Builds authenticated Streamable HTTP (default) or legacy SSE transport."""
+    url = os.getenv("MCP_SERVER_URL", MCP_SERVER_URL).strip()
+    token = os.getenv("MCP_AUTH_TOKEN", "").strip()
+    if url.rstrip("/").endswith("/sse"):
+        headers = {"Authorization": f"Bearer {token}"} if token else None
+        return SSETransport(url=url, headers=headers)
+    return StreamableHttpTransport(url=url, auth=token or None)
 
 
 def _serialize_mcp_item(item: Any) -> Any:
@@ -32,7 +42,7 @@ def _serialize_mcp_item(item: Any) -> Any:
 
 async def list_regulatory_mcp_tools() -> List[Dict[str, Any]]:
     """Discover the regulatory tools from the deployed MCP server."""
-    transport = SSETransport(url=MCP_SERVER_URL)
+    transport = _build_mcp_transport()
     async with Client(transport, timeout=20.0) as client:
         return [tool.model_dump() for tool in await client.list_tools()]
 
@@ -42,7 +52,7 @@ async def call_regulatory_mcp_tool(tool_name: str, arguments: Dict[str, Any]) ->
     if tool_name not in REGULATORY_MCP_TOOLS:
         raise ValueError(f"Unsupported regulatory MCP tool: {tool_name}")
 
-    transport = SSETransport(url=MCP_SERVER_URL)
+    transport = _build_mcp_transport()
     async with Client(transport, timeout=20.0) as client:
         result = await client.call_tool(tool_name, arguments)
         if getattr(result, "is_error", False):
