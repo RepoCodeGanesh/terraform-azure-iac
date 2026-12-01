@@ -62,7 +62,7 @@ qdrant:
   image:
     repository: qdrant/qdrant
     tag: v1.12.1
-  storageClass: "managed-csi"
+  storageClass: "managed-csi-tagged"
   storageSize: "4Gi"
   resources:
     requests:
