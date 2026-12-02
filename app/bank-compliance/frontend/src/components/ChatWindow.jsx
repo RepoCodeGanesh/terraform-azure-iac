@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Send, Bot, Sparkles, ArrowRight, ShieldCheck, Download, Zap, Cpu, ChevronDown, ChevronUp, CheckCircle2, ShieldAlert, MinusCircle, ThumbsUp, ThumbsDown } from 'lucide-react'
+import { Send, Bot, Sparkles, ArrowRight, ShieldCheck, Download, Zap, Cpu, ChevronDown, ChevronUp, CheckCircle2, ShieldAlert, MinusCircle, ThumbsUp, ThumbsDown, Copy, Check } from 'lucide-react'
 import MarkdownRenderer from './MarkdownRenderer'
 import CitationCard from './CitationCard'
 import PIIBanner from './PIIBanner'
@@ -267,7 +267,48 @@ export default function ChatWindow({ inferenceMode: propInferenceMode, onToggleI
   const [activeSuggestions, setActiveSuggestions] = useState(INITIAL_SUGGESTIONS)
   const [expandedTraces, setExpandedTraces] = useState({})
   const [feedbackMap, setFeedbackMap] = useState({})
+  const [copiedTraceIdx, setCopiedTraceIdx] = useState(null)
+  const copyTimerRef = useRef(null)
   const messagesEndRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+    }
+  }, [])
+
+  const copyTraceId = async (traceId, idx) => {
+    if (!traceId) return
+    let copied = false
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(traceId)
+        copied = true
+      }
+    } catch {
+      copied = false
+    }
+    if (!copied) {
+      try {
+        const el = document.createElement('textarea')
+        el.value = traceId
+        el.setAttribute('readonly', '')
+        el.style.position = 'fixed'
+        el.style.opacity = '0'
+        document.body.appendChild(el)
+        el.select()
+        copied = document.execCommand('copy')
+        document.body.removeChild(el)
+      } catch {
+        copied = false
+      }
+    }
+    if (copied) {
+      setCopiedTraceIdx(idx)
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      copyTimerRef.current = setTimeout(() => setCopiedTraceIdx(null), 2000)
+    }
+  }
 
   const toggleTrace = (idx) => {
     setExpandedTraces(prev => ({ ...prev, [idx]: !prev[idx] }))
@@ -572,25 +613,34 @@ Approved for CCO / Internal Audit Review.`
                         </button>
                       )
                     })()}
-                    {m.trace_id && (
-                      <span
-                        title={'Langfuse v5 OTel Trace: ' + m.trace_id}
-                        style={{
-                          background: 'rgba(139, 92, 246, 0.12)',
-                          border: '1px solid rgba(139, 92, 246, 0.35)',
-                          color: '#c4b5fd',
-                          fontSize: '0.68rem',
-                          fontWeight: 600,
-                          padding: '2px 8px',
-                          borderRadius: '9999px',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px'
-                        }}
-                      >
-                        Langfuse OTel · {m.trace_id.slice(0, 8)}
-                      </span>
-                    )}
+                    {m.trace_id && (() => {
+                      const isCopied = copiedTraceIdx === idx
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => copyTraceId(m.trace_id, idx)}
+                          aria-label={isCopied ? 'Copied full Langfuse trace ID' : 'Copy full Langfuse trace ID'}
+                          title={`Copy full Langfuse Trace ID: ${m.trace_id}`}
+                          style={{
+                            background: isCopied ? 'rgba(16, 185, 129, 0.16)' : 'rgba(139, 92, 246, 0.12)',
+                            border: isCopied ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid rgba(139, 92, 246, 0.35)',
+                            color: isCopied ? '#34d399' : '#c4b5fd',
+                            fontSize: '0.68rem',
+                            fontWeight: 600,
+                            padding: '3px 9px',
+                            borderRadius: '9999px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            cursor: 'pointer',
+                            transition: 'all 0.18s ease'
+                          }}
+                        >
+                          <span>{isCopied ? `Copied · ${m.trace_id.slice(0, 8)}` : `Langfuse OTel · ${m.trace_id.slice(0, 8)}`}</span>
+                          {isCopied ? <Check size={11} /> : <Copy size={11} />}
+                        </button>
+                      )
+                    })()}
                   </div>
 
                   {/* ── Expandable Multi-Agent Execution Trace ───────────────────── */}
