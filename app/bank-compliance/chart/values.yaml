@@ -16,8 +16,8 @@ backend:
   replicaCount: 1
   image:
     repository: ghcr.io/repocodeganesh/bank-compliance-backend
-    tag: latest
-    pullPolicy: Always
+    tag: latest # Overridden in CI by --set backend.image.tag=<git-sha>
+    pullPolicy: IfNotPresent
   service:
     type: ClusterIP
     port: 80
@@ -37,7 +37,7 @@ backend:
     qdrantHost: "qdrant"
     qdrantPort: "6333"
     qdrantCollection: "rbi_master_directions"
-    allowedOrigins: "https://orange-forest-082ced70f.5.azurestaticapps.net,https://bank.mytaxbot.site,http://bank.mytaxbot.site,http://localhost:3000,http://localhost:8000,*"
+    allowedOrigins: "https://orange-forest-082ced70f.5.azurestaticapps.net,https://bank.mytaxbot.site,http://bank.mytaxbot.site,http://localhost:3000,http://localhost:8000"
     environment: "production"
     langfuseHost: "https://us.cloud.langfuse.com"
     langfuseTracingEnabled: "true"

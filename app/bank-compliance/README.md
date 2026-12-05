@@ -1,6 +1,6 @@
 # BankCompliance AI Application (`app/bank-compliance`)
 
-An Enterprise Cloud-Native Banking Regulatory & Compliance Copilot built on **Azure Kubernetes Service (AKS)** and **Azure OpenAI**, powered by **LiteLLM Gateway**, **Qdrant Vector DB**, **Governed Semantic Caching**, **Interactive Split-Screen Clause Viewer**, **GenAIOps Command Center**, **Helm Packaging**, and **Azure AI Content Safety**.
+An Enterprise Cloud-Native Banking Regulatory & Compliance Copilot built on **Azure Kubernetes Service (AKS)** and **Azure OpenAI**, powered by **LiteLLM Gateway**, **Qdrant Vector DB**, **Governed Semantic Caching**, **Interactive Split-Screen Clause Viewer**, **GenAIOps Command Center**, **Helm Packaging**, and **3-Layer Guardrails + DPDP PII Shield**.
 
 * **Live Production Domain:** **[https://bank.mytaxbot.site](https://bank.mytaxbot.site)**
 * **APIM Gateway Endpoint:** `https://apim-ht-ss-p-cin-01.azure-api.net/bankc`
@@ -16,7 +16,7 @@ app/bank-compliance/
 │   ├── app/
 │   │   ├── api/        # Routes, Document Serving, PII redaction shield, semantic cache
 │   │   ├── services/   # MultiAgent loops, PDF Ingestion, Qdrant search, Semantic Cache
-│   │   └── core/       # Telemetry (OTel GenAI v1.26+), Config, Security settings
+│   │   └── core/       # Telemetry (OTel GenAI v1.26+) and Runtime Config
 │   └── documents/      # Bundled official RBI Master Direction markdown documents
 ├── chart/              # 📦 Enterprise Helm Package (values.yaml + templates/)
 ├── eval/               # 🛡️ CI/CD Quality Gate (evaluate.py + golden_dataset.jsonl)
@@ -58,7 +58,7 @@ The React SPA supports 4 interactive modes selectable from the top navigation ba
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/api/v1/compliance/query` | Multi-agent regulatory compliance query execution |
+| `POST` | `/api/v1/compliance/query` | Default LangGraph cyclic multi-agent regulatory query execution (`/v2` alias) |
 | `GET` | `/api/v1/compliance/documents` | Lists all indexed RBI Master Directions with section metadata |
 | `GET` | `/api/v1/compliance/document/{id}` | Returns parsed full markdown, section map, and SHA-256 hash |
 | `POST` | `/api/v1/compliance/ingest` | Triggers raw regulatory ingestion into Qdrant Vector DB |

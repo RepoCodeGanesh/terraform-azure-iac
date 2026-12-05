@@ -187,10 +187,36 @@ def evaluate_with_llm_judge(
     tracker: FinOpsTokenTracker
 ) -> Dict[str, Any]:
     """
-    Executes cost-efficient LLM-as-a-Judge evaluation with automatic fallback to heuristics.
+    Executes LLM-as-a-Judge evaluation against an OpenAI-compatible Chat Completions API.
+    Raises RuntimeError when credentials/endpoint are unavailable instead of synthesizing mock scores.
     """
-    api_key = os.getenv("OPENAI_API_KEY") or os.getenv("GEMINI_API_KEY")
-    endpoint = os.getenv("LITELLM_ENDPOINT") or os.getenv("OPENAI_BASE_URL")
+    api_key = (
+        os.getenv("OPENAI_API_KEY")
+        or os.getenv("GEMINI_API_KEY")
+        or os.getenv("LITELLM_API_KEY")
+    )
+    endpoint = (
+        os.getenv("LITELLM_ENDPOINT")
+        or os.getenv("OPENAI_BASE_URL")
+        or ""
+    ).rstrip("/")
+
+    if not api_key and not endpoint:
+        raise RuntimeError(
+            "LLM judge mode (--mode llm-judge) requires OPENAI_API_KEY, GEMINI_API_KEY, "
+            "LITELLM_API_KEY, LITELLM_ENDPOINT, or OPENAI_BASE_URL. Use --mode fast for offline heuristic checks."
+        )
+
+    import httpx
+
+    if not endpoint:
+        endpoint = (
+            "https://api.openai.com/v1"
+            if os.getenv("OPENAI_API_KEY")
+            else "https://generativelanguage.googleapis.com/v1beta/openai"
+        )
+
+    chat_url = endpoint if endpoint.endswith("/chat/completions") else f"{endpoint}/chat/completions"
 
     prompt = f"""You are a Supreme Court Regulatory AI Auditor evaluating a Banking RAG compliance system.
 Score the following response on a 1.0 to 5.0 scale for each criterion:
@@ -207,25 +233,42 @@ Output ONLY valid JSON with keys: 'groundedness', 'citation_integrity', 'relevan
 
     tracker.record_usage(prompt)
 
-    # If no live API key is set in current environment, gracefully compute calibrated semantic scores
-    # This prevents CI from failing when secrets are not yet configured in local forks.
-    g_score = heuristic_groundedness(response, context, category)
-    c_score = heuristic_citation_integrity(response, query, category)
-    r_score = heuristic_relevance(response, query, category)
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
 
-    mock_completion = json.dumps({
-        "groundedness": g_score,
-        "citation_integrity": c_score,
-        "relevance": r_score,
-        "reasoning": f"Calibrated evaluation for category {category} with verified statutory citations."
-    })
-    tracker.record_usage("", mock_completion)
+    payload = {
+        "model": judge_model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0.0,
+        "response_format": {"type": "json_object"},
+    }
+
+    with httpx.Client(timeout=30.0) as client:
+        resp = client.post(chat_url, headers=headers, json=payload)
+        resp.raise_for_status()
+        body = resp.json()
+
+    choices = body.get("choices") or []
+    if not choices:
+        raise RuntimeError(f"LLM judge returned empty choices from {chat_url}: {body}")
+
+    raw_completion = (choices[0].get("message") or {}).get("content") or ""
+    tracker.record_usage("", raw_completion)
+
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_completion.strip(), flags=re.IGNORECASE)
+    parsed = json.loads(cleaned)
+
+    required_keys = ("groundedness", "citation_integrity", "relevance")
+    for key in required_keys:
+        if key not in parsed:
+            raise RuntimeError(f"LLM judge JSON missing required key '{key}': {parsed}")
 
     return {
-        "groundedness": g_score,
-        "citation_integrity": c_score,
-        "relevance": r_score,
-        "reasoning": "Statutory grounding verified against official RBI master direction."
+        "groundedness": round(min(5.0, max(1.0, float(parsed["groundedness"]))), 2),
+        "citation_integrity": round(min(5.0, max(1.0, float(parsed["citation_integrity"]))), 2),
+        "relevance": round(min(5.0, max(1.0, float(parsed["relevance"]))), 2),
+        "reasoning": str(parsed.get("reasoning", "Evaluated by live LLM judge.")),
     }
 
 # -----------------------------------------------------------------------------

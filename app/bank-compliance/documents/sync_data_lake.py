@@ -21,10 +21,8 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-ACCOUNT_NAME = "sthtbankcpcin01"
-CONTAINER_NAME = "rbi-raw-pdfs"
-SUBSCRIPTION_ID = "f4ffefe1-d689-4059-969c-ccc73e2a11d4"
-RESOURCE_GROUP = "rg-ht-bankc-p-cin-01"
+ACCOUNT_NAME = os.getenv("AZURE_STORAGE_ACCOUNT", "sthtbankcpcin01")
+CONTAINER_NAME = os.getenv("AZURE_STORAGE_CONTAINER", "rbi-raw-pdfs")
 
 TARGET_CIRCULARS = [
     {
@@ -65,21 +63,8 @@ TARGET_CIRCULARS = [
     }
 ]
 
-def get_storage_key() -> str:
-    cmd = [
-        "az", "storage", "account", "keys", "list",
-        "--account-name", ACCOUNT_NAME,
-        "--resource-group", RESOURCE_GROUP,
-        "--subscription", SUBSCRIPTION_ID,
-        "--query", "[0].value",
-        "-o", "tsv"
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True, check=True, shell=True)
-    return res.stdout.strip()
-
 def download_and_upload():
-    print(f"🚀 Starting Data Lake Sync to {ACCOUNT_NAME}/{CONTAINER_NAME}...")
-    storage_key = get_storage_key()
+    print(f"🚀 Starting Data Lake Sync to {ACCOUNT_NAME}/{CONTAINER_NAME} via Entra ID OAuth (--auth-mode login)...")
 
     temp_dir = Path(__file__).resolve().parent / "raw_pdfs"
     temp_dir.mkdir(parents=True, exist_ok=True)
@@ -110,7 +95,7 @@ def download_and_upload():
             upload_cmd = [
                 "az", "storage", "blob", "upload",
                 "--account-name", ACCOUNT_NAME,
-                "--account-key", storage_key,
+                "--auth-mode", "login",
                 "--container-name", CONTAINER_NAME,
                 "--file", str(dest_pdf),
                 "--name", item["filename"],

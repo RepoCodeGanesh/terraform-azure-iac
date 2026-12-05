@@ -121,9 +121,14 @@ async def synthesizer_node(state: AgentExecutionState) -> AgentExecutionState:
 
     user_content = f"Regulatory Context:\n{context_str}\n\nCompliance Query:\n{state['sanitized_query']}"
 
-    with trace_agent_span("langgraph_synthesizer", "SynthesizerAgent", "gemini-2.0-flash") as span:
+    target_model = state.get("target_model")
+    with trace_agent_span("langgraph_synthesizer", "SynthesizerAgent", target_model or "gemini-2.0-flash") as span:
         span.set_attribute("gen_ai.input", state["sanitized_query"])
-        answer, model_used = await MultiAgentOrchestrator._call_llm_with_fallback(user_content, state.get("citations", []))
+        answer, model_used = await MultiAgentOrchestrator._call_llm_with_fallback(
+            user_content,
+            state.get("citations", []),
+            target_model=target_model,
+        )
         span.set_attribute("gen_ai.final_model_selected", model_used)
         span.set_attribute("langgraph.node", "synthesizer")
         span.set_attribute("gen_ai.output", model_used)
@@ -227,7 +232,8 @@ class LangGraphOrchestrator:
         sanitized_query: str,
         department: str = "compliance",
         session_id: str = "default-session",
-        history: Optional[List[Dict[str, str]]] = None
+        history: Optional[List[Dict[str, str]]] = None,
+        target_model: Optional[str] = None
     ) -> Dict[str, Any]:
         # G2 Token Budget: pre-flight check (~2,000 tokens/query, resets at UTC midnight)
         if not _check_and_increment_token_budget(estimated_tokens=2000):
@@ -245,7 +251,8 @@ class LangGraphOrchestrator:
                 sanitized_query=sanitized_query,
                 department=department,
                 session_id=session_id,
-                history=history
+                history=history,
+                target_model=target_model
             )
 
         initial_state: AgentExecutionState = {
@@ -254,6 +261,7 @@ class LangGraphOrchestrator:
             "department": department,
             "session_id": session_id,
             "history": history or [],
+            "target_model": target_model,
             "intent": "compliance_query",
             "sub_tasks": [],
             "identified_domains": [],
@@ -298,5 +306,6 @@ class LangGraphOrchestrator:
                 sanitized_query=sanitized_query,
                 department=department,
                 session_id=session_id,
-                history=history
+                history=history,
+                target_model=target_model
             )
