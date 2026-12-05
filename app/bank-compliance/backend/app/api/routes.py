@@ -31,7 +31,6 @@ from app.services.citation_validator import (
     should_abstain_query,
     ABSTAIN_RESPONSE_TEMPLATE
 )
-from app.services.agents.orchestrator import MultiAgentOrchestrator
 from app.services.agents.orchestrator_v2 import LangGraphOrchestrator
 from app.services.telemetry import langfuse_record_cache_hit
 
@@ -82,8 +81,11 @@ def _format_citations(raw_citations: List[Dict[str, Any]]) -> List["Citation"]:
         for c in raw_citations
     ]
 
-@router.post("/compliance/query", response_model=QueryResponse)
-async def query_compliance(request: QueryRequest):
+async def _execute_compliance_query(
+    request: QueryRequest,
+    endpoint_name: str,
+    cache_model_suffix: str = "",
+) -> QueryResponse:
     start_time = time.time()
 
     # 1. PII Redaction
@@ -99,7 +101,7 @@ async def query_compliance(request: QueryRequest):
         query=sanitized_prompt,
         department=request.department or "compliance",
         corpus_version=CURRENT_CORPUS_VERSION,
-        model_scope=model_scope
+        model_scope=model_scope,
     )
 
     if cached_result:
@@ -107,7 +109,7 @@ async def query_compliance(request: QueryRequest):
         cache_trace_id = langfuse_record_cache_hit(
             query=sanitized_prompt,
             cached_result=cached_result,
-            endpoint_name="compliance-query",
+            endpoint_name=endpoint_name,
             session_id=request.session_id,
             latency_ms=latency,
         )
@@ -116,20 +118,20 @@ async def query_compliance(request: QueryRequest):
             citations=[Citation(**c) for c in cached_result["citations"]],
             suggested_queries=cached_result.get("suggested_queries", []),
             pii_redacted=pii_detected,
-            model_used=cached_result["model_used"],
+            model_used=f"{cached_result['model_used']}{cache_model_suffix}",
             cached=True,
             latency_ms=latency,
             corpus_version=CURRENT_CORPUS_VERSION,
             trace_id=cache_trace_id,
         )
 
-    # 3. Multi-Agent Orchestration (Supervisor ➔ Retriever ➔ Auditor ➔ Synthesizer)
-    agent_output = await MultiAgentOrchestrator.run(
+    # 3. LangGraph Cyclic Multi-Agent Orchestration (Supervisor ➔ Retriever ➔ Auditor ➔ Synthesizer)
+    agent_output = await LangGraphOrchestrator.run(
         sanitized_query=sanitized_prompt,
         department=request.department or "compliance",
         session_id=request.session_id or "default-session",
         history=request.history,
-        target_model=target_model
+        target_model=target_model,
     )
 
     answer = agent_output["answer"]
@@ -154,88 +156,6 @@ async def query_compliance(request: QueryRequest):
             suggested_queries=suggested_queries,
         )
 
-    latency = round((time.time() - start_time) * 1000, 2)
-
-    return QueryResponse(
-        answer=answer,
-        citations=formatted_citations,
-        suggested_queries=suggested_queries,
-        pii_redacted=pii_detected,
-        model_used=model_used,
-        cached=False,
-        latency_ms=latency,
-        corpus_version=CURRENT_CORPUS_VERSION,
-        trace_id=agent_output.get("trace_id"),
-    )
-
-@router.post("/compliance/query/v2", response_model=QueryResponse)
-async def query_compliance_v2(request: QueryRequest):
-    """
-    Skill Bridge Phase 2 (A1): LangGraph Cyclic StateGraph Orchestrator.
-    Coordinating Supervisor, Retriever, Auditor (reflection loop), and Synthesizer nodes.
-    """
-    start_time = time.time()
-
-    # 1. PII Redaction
-    sanitized_prompt, pii_detected = redact_pii(request.query)
-
-    # 2. Governed Semantic Vector Cache Lookup
-    cached_result = lookup_semantic_cache(
-        query=sanitized_prompt,
-        department=request.department or "compliance",
-        corpus_version=CURRENT_CORPUS_VERSION
-    )
-
-    if cached_result:
-        latency = round((time.time() - start_time) * 1000, 2)
-        cache_trace_id = langfuse_record_cache_hit(
-            query=sanitized_prompt,
-            cached_result=cached_result,
-            endpoint_name="compliance-query-v2",
-            session_id=request.session_id,
-            latency_ms=latency,
-        )
-        return QueryResponse(
-            answer=cached_result["answer"],
-            citations=[Citation(**c) for c in cached_result["citations"]],
-            suggested_queries=cached_result.get("suggested_queries", []),
-            pii_redacted=pii_detected,
-            model_used=f"{cached_result['model_used']}:cache-v2",
-            cached=True,
-            latency_ms=latency,
-            corpus_version=CURRENT_CORPUS_VERSION,
-            trace_id=cache_trace_id,
-        )
-
-    # 3. LangGraph Multi-Agent StateGraph Execution
-    agent_output = await LangGraphOrchestrator.run(
-        sanitized_query=sanitized_prompt,
-        department=request.department or "compliance",
-        session_id=request.session_id or "default-session",
-        history=request.history
-    )
-
-    answer = agent_output["answer"]
-    model_used = agent_output["model_used"]
-    raw_citations = agent_output["citations"]
-    suggested_queries = agent_output.get("suggested_queries", [])
-
-    formatted_citations = _format_citations(raw_citations)
-
-    # 4. Store in Semantic Cache for Future Instant Retrieval
-    if raw_citations:
-        store_semantic_cache(
-            query=sanitized_prompt,
-            answer=answer,
-            citations=[c.model_dump() for c in formatted_citations],
-            pii_redacted=pii_detected,
-            model_used=model_used,
-            department=request.department or "compliance",
-            corpus_version=CURRENT_CORPUS_VERSION,
-            trace_id=agent_output.get("trace_id"),
-            suggested_queries=suggested_queries,
-        )
-
     # 5. Record Retrieval Metrics for RAG Drift Monitor (Task 7)
     record_retrieval_event(sanitized_prompt, [c.model_dump() for c in formatted_citations])
 
@@ -249,11 +169,10 @@ async def query_compliance_v2(request: QueryRequest):
             risk_level=hitl_risk,
             trigger_name=hitl_trigger,
             reason=hitl_reason,
-            department=request.department or "compliance"
+            department=request.department or "compliance",
         )
 
     latency = round((time.time() - start_time) * 1000, 2)
-
 
     return QueryResponse(
         answer=answer,
@@ -265,6 +184,23 @@ async def query_compliance_v2(request: QueryRequest):
         latency_ms=latency,
         corpus_version=CURRENT_CORPUS_VERSION,
         trace_id=agent_output.get("trace_id"),
+    )
+
+@router.post("/compliance/query", response_model=QueryResponse)
+async def query_compliance(request: QueryRequest):
+    """Default regulatory compliance query endpoint powered by LangGraph cyclic reflection."""
+    return await _execute_compliance_query(request, endpoint_name="compliance-query")
+
+@router.post("/compliance/query/v2", response_model=QueryResponse)
+async def query_compliance_v2(request: QueryRequest):
+    """
+    Skill Bridge Phase 2 (A1): LangGraph Cyclic StateGraph Orchestrator.
+    Coordinating Supervisor, Retriever, Auditor (reflection loop), and Synthesizer nodes.
+    """
+    return await _execute_compliance_query(
+        request,
+        endpoint_name="compliance-query-v2",
+        cache_model_suffix=":cache-v2",
     )
 
 @router.get("/compliance/circulars")
