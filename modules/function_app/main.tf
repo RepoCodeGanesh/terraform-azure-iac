@@ -25,7 +25,7 @@ resource "azurerm_application_insights" "this" {
 
 module "function_app" {
   source  = "Azure/avm-res-web-site/azurerm"
-  version = "~> 0.22"
+  version = "= 0.24.1"
 
   name                          = var.name
   location                      = var.location

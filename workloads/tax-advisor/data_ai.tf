@@ -40,10 +40,12 @@ module "cosmos_db" {
 module "search_service" {
   source = "../../modules/search_service"
 
-  name                = module.taxb_srch_name.name
-  location            = azurerm_resource_group.tax_advisor.location
-  resource_group_name = azurerm_resource_group.tax_advisor.name
-  sku                 = "free"
+  name                         = module.taxb_srch_name.name
+  location                     = azurerm_resource_group.tax_advisor.location
+  resource_group_name          = azurerm_resource_group.tax_advisor.name
+  sku                          = "free"
+  local_authentication_enabled = true
+  authentication_failure_mode  = "http403" # Enables aadOrApiKey so Function App DefaultAzureCredential() works passwordlessly
 
   tags = local.tags
 }

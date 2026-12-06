@@ -22,34 +22,67 @@ if sys.platform == "win32":
         pass
 
 SEARCH_SERVICE = os.environ.get("SEARCH_SERVICE_NAME", "srch-ht-taxb-p-cin-01")
+RESOURCE_GROUP = os.environ.get("AZURE_RESOURCE_GROUP", "rg-ht-taxb-p-cin-01")
+SUBSCRIPTION_ID = os.environ.get("AZURE_SUBSCRIPTION_ID", "")
 SEARCH_ENDPOINT = f"https://{SEARCH_SERVICE}.search.windows.net"
 INDEX_NAME = "tax-docs"
 API_VERSION = "2023-11-01"
 
-def get_admin_key() -> str:
-    """Fetch search admin key from env or via az CLI."""
-    key = os.environ.get("AZURE_SEARCH_KEY")
-    if key:
-        return key
-    import subprocess
-    cmd = [
-        "az", "search", "admin-key", "show",
-        "--service-name", SEARCH_SERVICE,
-        "--resource-group", "rg-ht-taxb-p-cin-01",
-        "--subscription", "f4ffefe1-d689-4059-969c-ccc73e2a11d4",
-        "--query", "primaryKey",
-        "-o", "tsv"
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True, check=True, shell=True)
-    return res.stdout.strip()
 
-def create_index_if_not_exists(admin_key: str):
+def get_search_auth_headers() -> dict:
+    """
+    Build Azure AI Search HTTP auth headers cleanly:
+      1. Explicit AZURE_SEARCH_KEY if configured
+      2. Passwordless Entra ID Bearer token via DefaultAzureCredential (preferred)
+      3. Passwordless Entra ID Bearer token via Azure CLI (az account get-access-token)
+      4. Fallback az search admin-key show using active/env subscription (never hardcoded)
+    """
+    api_key = os.environ.get("AZURE_SEARCH_KEY")
+    if api_key:
+        return {"api-key": api_key, "Content-Type": "application/json"}
+
+    try:
+        from azure.identity import DefaultAzureCredential
+        token = DefaultAzureCredential().get_token("https://search.azure.com/.default").token
+        if token:
+            print("🔐 Authenticating to Azure AI Search via Entra ID RBAC (Bearer token).")
+            return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    except Exception as cred_err:
+        print(f"ℹ️ DefaultAzureCredential token unavailable ({cred_err}); trying Azure CLI...")
+
+    import shutil
+    import subprocess
+    az_bin = shutil.which("az") or "az"
+    try:
+        tok_res = subprocess.run(
+            [az_bin, "account", "get-access-token", "--resource", "https://search.azure.com", "--query", "accessToken", "-o", "tsv"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        cli_token = tok_res.stdout.strip()
+        if cli_token:
+            print("🔐 Authenticating to Azure AI Search via Azure CLI Entra ID (Bearer token).")
+            return {"Authorization": f"Bearer {cli_token}", "Content-Type": "application/json"}
+    except Exception as cli_err:
+        print(f"ℹ️ Azure CLI Entra token unavailable ({cli_err}); falling back to admin-key lookup...")
+
+    cmd = [
+        az_bin, "search", "admin-key", "show",
+        "--service-name", SEARCH_SERVICE,
+        "--resource-group", RESOURCE_GROUP,
+        "--query", "primaryKey",
+        "-o", "tsv",
+    ]
+    if SUBSCRIPTION_ID:
+        cmd.extend(["--subscription", SUBSCRIPTION_ID])
+    res = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    return {"api-key": res.stdout.strip(), "Content-Type": "application/json"}
+
+
+def create_index_if_not_exists(auth_headers: dict):
     """Create the tax-docs search index if it doesn't exist."""
     url = f"{SEARCH_ENDPOINT}/indexes/{INDEX_NAME}?api-version={API_VERSION}"
-    headers = {
-        "api-key": admin_key,
-        "Content-Type": "application/json"
-    }
 
     # Index schema definition
     index_schema = {
@@ -63,7 +96,7 @@ def create_index_if_not_exists(admin_key: str):
         ]
     }
 
-    req = urllib.request.Request(url, data=json.dumps(index_schema).encode("utf-8"), headers=headers, method="PUT")
+    req = urllib.request.Request(url, data=json.dumps(index_schema).encode("utf-8"), headers=auth_headers, method="PUT")
     try:
         with urllib.request.urlopen(req) as resp:
             print(f"✅ Index '{INDEX_NAME}' provisioned successfully (HTTP {resp.status})")
@@ -108,13 +141,9 @@ def chunk_markdown_file(file_path: Path) -> list:
 
     return title, category, chunks
 
-def upload_documents(admin_key: str, docs: list):
+def upload_documents(auth_headers: dict, docs: list):
     """Upload documents batch to Azure AI Search."""
     url = f"{SEARCH_ENDPOINT}/indexes/{INDEX_NAME}/docs/index?api-version={API_VERSION}"
-    headers = {
-        "api-key": admin_key,
-        "Content-Type": "application/json"
-    }
 
     payload = {
         "value": [
@@ -126,7 +155,7 @@ def upload_documents(admin_key: str, docs: list):
         ]
     }
 
-    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=auth_headers, method="POST")
     try:
         with urllib.request.urlopen(req) as resp:
             result = json.loads(resp.read().decode("utf-8"))
@@ -138,8 +167,8 @@ def upload_documents(admin_key: str, docs: list):
 
 def main():
     print("🚀 Starting TaxBot India Document Indexing Pipeline...")
-    admin_key = get_admin_key()
-    create_index_if_not_exists(admin_key)
+    auth_headers = get_search_auth_headers()
+    create_index_if_not_exists(auth_headers)
 
     docs_dir = Path(__file__).resolve().parent.parent / "documents"
     if not docs_dir.exists():
@@ -162,7 +191,7 @@ def main():
             })
 
     print(f"📦 Generated {len(all_docs)} search chunks from {len(md_files)} files.")
-    upload_documents(admin_key, all_docs)
+    upload_documents(auth_headers, all_docs)
     print("🎉 Azure AI Search Indexing Complete!")
 
 if __name__ == "__main__":

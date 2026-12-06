@@ -57,7 +57,7 @@ npm run dev
 ---
 
 ## 🛡️ Key Features
-1. **Regime Comparison Calculator**: Real-time simulation of New vs. Old Tax Regimes under FY 2026-27 rules.
-2. **Statutory RAG System**: Grounds responses using 10 curated Income Tax Act Markdown guides stored in `documents/` and indexed in Azure AI Search.
-3. **Session Memory**: Stateful multi-turn tax consultation backed by Azure Cosmos DB Serverless Free Tier.
-4. **Prompt Security**: APIM rate limiting and Azure AI Content Safety filters.
+1. **Regime Comparison Calculator & Native Tool Calling**: Real-time deterministic simulation of New vs. Old Tax Regimes under FY 2026-27 rules (`tax_calculator.py`), invocable via OpenAI `tools` or Microsoft Foundry Specialist.
+2. **Passwordless Statutory RAG & Citations**: Grounds answers using 10 curated Income Tax Act Markdown guides indexed in Azure AI Search (`aadOrApiKey` Entra ID RBAC) and returns source citations directly in the UI.
+3. **DPDP PII Shield & Session Memory**: Redacts PAN, Aadhaar, mobile numbers, and account numbers prior to LLM inference and Cosmos DB persistence, backed by Azure AI Content Safety filters.
+4. **Azure-Native OTel & APIM Gateway**: Emits `gen_ai.*` OpenTelemetry spans to Application Insights / Log Analytics alongside APIM rate-limiting (`30` req/60s) and strict CORS.
