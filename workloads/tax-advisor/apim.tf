@@ -73,6 +73,12 @@ module "taxb_apim_api" {
       url_template = "/diagnostics"
       description  = "Returns env var presence check."
     }
+    "history-get" = {
+      display_name = "Get Chat History"
+      method       = "GET"
+      url_template = "/history"
+      description  = "Returns redacted Cosmos DB session turn history."
+    }
   }
 
   custom_policy_xml = <<-XML
