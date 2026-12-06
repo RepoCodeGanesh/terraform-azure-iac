@@ -80,7 +80,9 @@ module "taxb_apim_api" {
   <inbound>
     <cors allow-credentials="false">
       <allowed-origins>
-        <origin>*</origin>
+        <origin>https://www.mytaxbot.site</origin>
+        <origin>https://${module.taxb_frontend.default_host_name}</origin>
+        <origin>http://localhost:5173</origin>
       </allowed-origins>
       <allowed-methods preflight-result-max-age="300">
         <method>POST</method>
@@ -96,6 +98,10 @@ module "taxb_apim_api" {
         <header>x-session-id</header>
       </expose-headers>
     </cors>
+    <rate-limit calls="30" renewal-period="60" />
+    <set-header name="X-AI-Gateway" exists-action="override">
+      <value>azure-apim</value>
+    </set-header>
     <set-backend-service backend-id="func-backend-${var.workload}" />
   </inbound>
   <backend>
@@ -103,6 +109,9 @@ module "taxb_apim_api" {
   </backend>
   <outbound>
     <base />
+    <set-header name="X-Content-Type-Options" exists-action="override">
+      <value>nosniff</value>
+    </set-header>
   </outbound>
   <on-error>
     <base />

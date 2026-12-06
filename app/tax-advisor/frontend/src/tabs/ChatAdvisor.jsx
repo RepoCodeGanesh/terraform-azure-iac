@@ -231,6 +231,10 @@ export default function ChatAdvisor() {
           out_of_scope: data.out_of_scope,
           code_interpreter: data.code_interpreter,
           code_trace: data.code_trace,
+          citations: data.citations || [],
+          pii_redacted: Boolean(data.pii_redacted),
+          tool_verified: Boolean(data.tool_verified),
+          trace_id: data.trace_id || null,
           latency_ms: data.latency_ms,
           engine_mode: data.engine_mode,
           verified: data.verified,
@@ -421,9 +425,9 @@ export default function ChatAdvisor() {
         }}>
           <span style={{ color: '#a5b4fc' }}>🏛️ <strong>Hub:</strong> hub-taxbot-foundry-01 (eastus2)</span>
           <span style={{ color: '#d8b4fe' }}>🎯 <strong>Specialist:</strong> TaxBot-Calculation-Specialist (gpt-5.4-mini)</span>
-          <span style={{ color: '#38bdf8' }}>🐍 <strong>Tool:</strong> Python Code Interpreter Sandbox</span>
-          <span style={{ color: '#34d399' }}>⚡ <strong>Primary LPU:</strong> GroqCloud (llama-3.3-70b)</span>
-          <span style={{ color: '#f59e0b' }}>🛡️ <strong>Guardrail:</strong> Sub-2ms Deterministic Scope Sieve</span>
+          <span style={{ color: '#38bdf8' }}>📚 <strong>RAG:</strong> Azure AI Search (aadOrApiKey Citations)</span>
+          <span style={{ color: '#34d399' }}>⚡ <strong>Routing:</strong> Groq / Azure OpenAI + Native Tax Tool Calling</span>
+          <span style={{ color: '#f59e0b' }}>📊 <strong>Telemetry:</strong> OTel gen_ai.* -&gt; App Insights</span>
         </div>
       )}
 
@@ -510,7 +514,7 @@ export default function ChatAdvisor() {
               {/* Rich Markdown Rendering (No raw asterisks or hashtags!) */}
               <MarkdownRenderer content={m.content} />
 
-              {/* ── Minimalist Telemetry & On-Demand Code Accordion ────────── */}
+              {/* ── Minimalist Telemetry, Citations & On-Demand Code Accordion ────────── */}
               {m.model && (
                 <div style={{ 
                   marginTop: '10px', 
@@ -520,6 +524,29 @@ export default function ChatAdvisor() {
                   flexDirection: 'column',
                   gap: '8px',
                 }}>
+                  {/* Grounded Azure AI Search Citations */}
+                  {m.citations && m.citations.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                      <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600 }}>📚 Sources:</span>
+                      {m.citations.map((cit, cIdx) => (
+                        <span
+                          key={cIdx}
+                          title={cit.snippet || cit.source}
+                          style={{
+                            fontSize: '0.68rem',
+                            color: '#7dd3fc',
+                            background: 'rgba(14, 165, 233, 0.1)',
+                            border: '1px solid rgba(56, 189, 248, 0.25)',
+                            borderRadius: '10px',
+                            padding: '2px 8px',
+                          }}
+                        >
+                          {cit.title || cit.source}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
                   {/* Discreet Footer Line */}
                   <div style={{ 
                     display: 'flex', 
@@ -530,7 +557,7 @@ export default function ChatAdvisor() {
                     fontSize: '0.72rem',
                     color: '#94a3b8'
                   }}>
-                    {/* Left: Attribution + Latency + Verification */}
+                    {/* Left: Attribution + Latency + Verification + PII + OTel Trace */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <span style={{
                         color: m.out_of_scope ? '#f59e0b' : (m.code_interpreter || (m.model && m.model.includes('azure-foundry')) ? '#c084fc' : '#38bdf8'),
@@ -549,10 +576,34 @@ export default function ChatAdvisor() {
                         <span>· ⏱️ {m.latency_ms < 1000 ? `${m.latency_ms}ms` : `${(m.latency_ms / 1000).toFixed(1)}s`}</span>
                       )}
 
-                      {(m.verified || m.code_interpreter) && (
+                      {(m.verified || m.code_interpreter || m.tool_verified) && (
                         <span style={{ color: '#34d399', display: 'flex', alignItems: 'center', gap: '2px' }}>
-                          · ✅ Verified Math
+                          · {m.tool_verified && !m.model?.includes('foundry') ? '🧮 Tool Verified' : '✅ Verified Math'}
                         </span>
+                      )}
+
+                      {m.pii_redacted && (
+                        <span style={{ color: '#fbbf24' }}>· 🛡️ PII Redacted</span>
+                      )}
+
+                      {m.trace_id && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyCode(m.trace_id, `trace-${idx}`)}
+                          title={`Copy full App Insights OTel trace ID: ${m.trace_id}`}
+                          style={{
+                            background: 'rgba(148, 163, 184, 0.12)',
+                            border: '1px solid rgba(148, 163, 184, 0.25)',
+                            borderRadius: '10px',
+                            padding: '1px 7px',
+                            color: copiedIndex === `trace-${idx}` ? '#34d399' : '#cbd5e1',
+                            fontSize: '0.68rem',
+                            fontFamily: 'monospace',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {copiedIndex === `trace-${idx}` ? '✓ Trace Copied' : `OTel ${m.trace_id.slice(0, 8)}`}
+                        </button>
                       )}
                     </div>
 

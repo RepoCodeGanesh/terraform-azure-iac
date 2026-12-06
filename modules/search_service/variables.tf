@@ -19,6 +19,18 @@ variable "sku" {
   default     = "free"
 }
 
+variable "local_authentication_enabled" {
+  description = "Whether API key authentication is enabled alongside Entra ID RBAC."
+  type        = bool
+  default     = true
+}
+
+variable "authentication_failure_mode" {
+  description = "Sets AAD RBAC auth options when non-null (http403 or http401WithBearerChallenge -> aadOrApiKey)."
+  type        = string
+  default     = null
+}
+
 variable "tags" {
   description = "Tags to apply to resources."
   type        = map(string)

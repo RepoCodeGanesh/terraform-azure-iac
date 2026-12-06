@@ -69,7 +69,7 @@ resource "azurerm_role_assignment" "func_foundry_openai_user" {
   count                = var.enable_role_assignments ? 1 : 0
   scope                = azurerm_cognitive_account.foundry_hub.id
   role_definition_name = "Cognitive Services OpenAI User"
-  principal_id         = try(data.azurerm_linux_function_app.taxb_func.identity[0].principal_id, module.function_app.principal_id)
+  principal_id         = module.function_app.principal_id
   depends_on           = [time_sleep.wait_for_func_identity, azurerm_cognitive_account.foundry_hub]
 }
 
@@ -77,7 +77,7 @@ resource "azurerm_role_assignment" "func_foundry_dev" {
   count                = var.enable_role_assignments ? 1 : 0
   scope                = azurerm_cognitive_account.foundry_hub.id
   role_definition_name = "Azure AI Developer"
-  principal_id         = try(data.azurerm_linux_function_app.taxb_func.identity[0].principal_id, module.function_app.principal_id)
+  principal_id         = module.function_app.principal_id
   depends_on           = [time_sleep.wait_for_func_identity, azurerm_cognitive_account.foundry_hub]
 }
 
@@ -108,7 +108,7 @@ resource "azurerm_role_assignment" "func_foundry_project_developer" {
   count                = var.enable_role_assignments ? 1 : 0
   scope                = azapi_resource.foundry_project.id
   role_definition_name = "Azure AI Developer"
-  principal_id         = try(data.azurerm_linux_function_app.taxb_func.identity[0].principal_id, module.function_app.principal_id)
+  principal_id         = module.function_app.principal_id
   depends_on           = [time_sleep.wait_for_func_identity, azapi_resource.foundry_project]
 }
 

@@ -61,14 +61,6 @@ resource "azurerm_storage_container" "rag_documents" {
   depends_on = [module.function_app]
 }
 
-# ─── Function App Identity Data Source (Prevents RBAC Replacement Drift) ──────
-
-data "azurerm_linux_function_app" "taxb_func" {
-  name                = module.taxb_func_name.name
-  resource_group_name = azurerm_resource_group.tax_advisor.name
-  depends_on          = [module.function_app]
-}
-
 # ─── Identity Propagation Sleep ────────────────────────────────────────────────
 
 resource "time_sleep" "wait_for_func_identity" {
