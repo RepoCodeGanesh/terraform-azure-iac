@@ -227,7 +227,7 @@ def invoke_gemini(prompt: str, system_instruction: str = None) -> tuple[Optional
 def execute_chat_completion(messages: list, temperature: float = 0.2, max_tokens: int = 1024) -> tuple[str, str, int]:
     """
     Multi-Cloud Resilient Chat Execution:
-      1. Primary: GroqCloud LPU (llama-3.3-70b-versatile) - Ultra-fast (500+ tok/s) & Free
+      1. Primary: GroqCloud LPU (openai/gpt-oss-120b) - Ultra-fast LPU & Free tier
       2. Secondary: Microsoft Azure OpenAI Service (gpt-5.4-nano) - Enterprise Fallback
       3. Tertiary: Google Gemini (gemini-2.5-flash) - Multi-Cloud Resilient Fallback
     Returns: (response_text, model_identifier, latency_ms)
@@ -294,19 +294,14 @@ def execute_chat_completion(messages: list, temperature: float = 0.2, max_tokens
 _foundry_openai_client = None
 
 def get_foundry_openai_client() -> AzureOpenAI:
+    """Initialize passwordless Entra ID Managed Identity Foundry OpenAI client (key fallback only)."""
     global _foundry_openai_client
     if _foundry_openai_client is not None:
         return _foundry_openai_client
     if not FOUNDRY_OPENAI_ENDPOINT:
         return None
     try:
-        if FOUNDRY_API_KEY:
-            _foundry_openai_client = AzureOpenAI(
-                azure_endpoint=FOUNDRY_OPENAI_ENDPOINT,
-                api_key=FOUNDRY_API_KEY,
-                api_version="2024-12-01-preview",
-            )
-        else:
+        try:
             _foundry_openai_client = AzureOpenAI(
                 azure_endpoint=FOUNDRY_OPENAI_ENDPOINT,
                 azure_ad_token_provider=lambda: get_credential().get_token(
@@ -314,7 +309,17 @@ def get_foundry_openai_client() -> AzureOpenAI:
                 ).token,
                 api_version="2024-12-01-preview",
             )
-        return _foundry_openai_client
+            return _foundry_openai_client
+        except Exception as aad_err:
+            if not FOUNDRY_API_KEY:
+                raise aad_err
+            logging.warning("Foundry Entra ID setup failed (%s); using FOUNDRY_API_KEY fallback.", aad_err)
+            _foundry_openai_client = AzureOpenAI(
+                azure_endpoint=FOUNDRY_OPENAI_ENDPOINT,
+                api_key=FOUNDRY_API_KEY,
+                api_version="2024-12-01-preview",
+            )
+            return _foundry_openai_client
     except Exception as e:
         logging.warning("Failed to initialize Foundry AzureOpenAI client: %s", e)
         return None
@@ -383,72 +388,73 @@ def is_calculation_request(message: str) -> bool:
 def invoke_foundry_agent(prompt: str, history: list = None) -> tuple[str, str, str, int]:
     """
     Multi-Cloud Calculation Specialist Cascade:
-      Tier 1: Azure AI Foundry Agent Service (AIProjectClient SDK)
-      Tier 2: Google Gemini (gemini-2.5-flash) Multi-Cloud Fallback
-      Tier 3: Direct AzureOpenAI (FOUNDRY_OPENAI_ENDPOINT) Zero-Orphan Safety Net
+      Tier 1: Azure AI Foundry Agent Service (AIProjectClient v1 AgentsClient when available)
+      Tier 2: Passwordless Foundry AzureOpenAI Direct (FOUNDRY_OPENAI_ENDPOINT / gpt-5.4-mini)
+      Tier 3: Google Gemini (gemini-2.5-flash) Multi-Cloud Safety Net
     Returns (reply_text, model_name, code_trace, latency_ms).
     """
     start_time = time.perf_counter()
 
-    # ── Tier 1: Azure AI Foundry Agent Service (AIProjectClient SDK) ───────────
+    # ── Tier 1: Azure AI Foundry Agent Service (when SDK v1 Agents API & assistant exist) ──
     if HAS_AZURE_AI_PROJECTS and FOUNDRY_PROJECT_ENDPOINT:
         try:
             credential = get_credential()
             project = AIProjectClient(endpoint=FOUNDRY_PROJECT_ENDPOINT, credential=credential)
-            agent = project.agents.get_agent(FOUNDRY_AGENT_NAME)
-            thread = project.agents.create_thread()
-            project.agents.create_message(thread_id=thread.id, role="user", content=prompt)
-            run = project.agents.create_and_process_run(thread_id=thread.id, agent_id=agent.id)
-            messages = project.agents.list_messages(thread_id=thread.id)
-            reply = messages.get_last_message_by_role("assistant").as_dict()["content"][0]["text"]["value"]
+            agents_ops = getattr(project, "agents", None)
+            if agents_ops and hasattr(agents_ops, "get_agent"):
+                agent = agents_ops.get_agent(FOUNDRY_AGENT_NAME)
+                thread = agents_ops.create_thread()
+                agents_ops.create_message(thread_id=thread.id, role="user", content=prompt)
+                agents_ops.create_and_process_run(thread_id=thread.id, agent_id=agent.id)
+                messages = agents_ops.list_messages(thread_id=thread.id)
+                reply = messages.get_last_message_by_role("assistant").as_dict()["content"][0]["text"]["value"]
+                latency_ms = int((time.perf_counter() - start_time) * 1000)
+                py_blocks = re.findall(r'```python\s*(.*?)\s*```', reply, re.DOTALL)
+                code_trace = "\n\n# --- Step Execution ---\n".join(b.strip() for b in py_blocks) if py_blocks else ""
+                model_tag = f"azure-foundry-agent/{FOUNDRY_AGENT_NAME} ({FOUNDRY_MODEL})"
+                logging.info("✅ Served via Foundry Agent Service in %d ms (%s)", latency_ms, model_tag)
+                return reply, model_tag, code_trace, latency_ms
+        except Exception as e:
+            logging.warning("⚠️ Azure AI Foundry Agent Service failed (%s). Failing over to Foundry Direct...", e)
+
+    # ── Tier 2: Passwordless Foundry AzureOpenAI Direct (FOUNDRY_OPENAI_ENDPOINT) ──
+    client = get_foundry_openai_client()
+    if client:
+        try:
+            messages = [{"role": "system", "content": FOUNDRY_SPECIALIST_PROMPT}]
+            if history:
+                for h in history[-4:]:
+                    if h.get("role") in ("user", "assistant") and h.get("content"):
+                        messages.append({"role": h["role"], "content": h["content"]})
+            messages.append({"role": "user", "content": prompt})
+
+            logging.info("🤖 Invoking AzureOpenAI Direct (%s) on %s...", FOUNDRY_MODEL, FOUNDRY_OPENAI_ENDPOINT)
+            resp = client.chat.completions.create(
+                model=FOUNDRY_MODEL,
+                messages=messages,
+                temperature=0.1,
+                max_completion_tokens=1500,
+            )
+            reply = extract_response_text(resp)
             latency_ms = int((time.perf_counter() - start_time) * 1000)
+
             py_blocks = re.findall(r'```python\s*(.*?)\s*```', reply, re.DOTALL)
             code_trace = "\n\n# --- Step Execution ---\n".join(b.strip() for b in py_blocks) if py_blocks else ""
-            model_tag = f"azure-foundry-agent/{FOUNDRY_AGENT_NAME} ({FOUNDRY_MODEL})"
-            logging.info("✅ Served via Foundry Agent Service in %d ms (%s)", latency_ms, model_tag)
+
+            model_tag = f"azure-foundry/{FOUNDRY_AGENT_NAME} ({FOUNDRY_MODEL})"
+            logging.info("✅ Served via Direct AzureOpenAI in %d ms (%s)", latency_ms, model_tag)
             return reply, model_tag, code_trace, latency_ms
         except Exception as e:
-            logging.warning("⚠️ Azure AI Foundry Agent Service failed (%s). Failing over to Gemini fallback...", e)
+            logging.warning("⚠️ Direct AzureOpenAI execution failed (%s). Failing over to Gemini...", e)
 
-    # ── Tier 2: Google Gemini Multi-Cloud Fallback ─────────────────────────────
+    # ── Tier 3: Google Gemini Multi-Cloud Safety Net ───────────────────────────
     gemini_reply, gemini_tag, gemini_latency = invoke_gemini(prompt, system_instruction=FOUNDRY_SPECIALIST_PROMPT)
     if gemini_reply:
         py_blocks = re.findall(r'```python\s*(.*?)\s*```', gemini_reply, re.DOTALL)
         code_trace = "\n\n# --- Step Execution ---\n".join(b.strip() for b in py_blocks) if py_blocks else ""
         return gemini_reply, gemini_tag, code_trace, gemini_latency
 
-    # ── Tier 3: Direct AzureOpenAI (FOUNDRY_OPENAI_ENDPOINT) Safety Net ───────
-    client = get_foundry_openai_client()
-    if not client:
-        return None, None, None, 0
-    try:
-        messages = [{"role": "system", "content": FOUNDRY_SPECIALIST_PROMPT}]
-        if history:
-            for h in history[-4:]:
-                if h.get("role") in ("user", "assistant") and h.get("content"):
-                    messages.append({"role": h["role"], "content": h["content"]})
-        messages.append({"role": "user", "content": prompt})
-
-        logging.info("🤖 Invoking AzureOpenAI Direct (%s) on %s...", FOUNDRY_MODEL, FOUNDRY_OPENAI_ENDPOINT)
-        resp = client.chat.completions.create(
-            model=FOUNDRY_MODEL,
-            messages=messages,
-            temperature=0.1,
-            max_completion_tokens=1500,
-        )
-        reply = extract_response_text(resp)
-        latency_ms = int((time.perf_counter() - start_time) * 1000)
-
-        # Extract Python code blocks for the interactive trace inspector
-        py_blocks = re.findall(r'```python\s*(.*?)\s*```', reply, re.DOTALL)
-        code_trace = "\n\n# --- Step Execution ---\n".join(b.strip() for b in py_blocks) if py_blocks else ""
-
-        model_tag = f"azure-foundry/{FOUNDRY_AGENT_NAME} ({FOUNDRY_MODEL})"
-        logging.info("✅ Served via Direct AzureOpenAI in %d ms (%s)", latency_ms, model_tag)
-        return reply, model_tag, code_trace, latency_ms
-    except Exception as e:
-        logging.warning("⚠️ Direct AzureOpenAI execution failed (%s).", e)
-        return None, None, None, 0
+    return None, None, None, 0
 
 
 # ── Cosmos DB Session Persistence Helpers ─────────────────────────────────────
