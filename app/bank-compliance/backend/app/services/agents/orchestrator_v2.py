@@ -76,7 +76,7 @@ async def retriever_node(state: AgentExecutionState) -> AgentExecutionState:
 async def auditor_node(state: AgentExecutionState) -> AgentExecutionState:
     """Auditor Node: Statutory reflection, citation cross-examination, and halluncination check."""
     iter_idx = state.get("iteration_count", 0) + 1
-    with trace_agent_span(f"langgraph_auditor_iter_{iter_idx}", "AuditorAgent", "gemini-2.0-flash-thinking") as span:
+    with trace_agent_span(f"langgraph_auditor_iter_{iter_idx}", "AuditorAgent", "auditor-critic") as span:
         state = await AuditorAgent.audit(state)
         state["iteration_count"] = iter_idx
         audit_passed = state.get("audit_passed", True)

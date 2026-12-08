@@ -280,7 +280,7 @@ class MultiAgentOrchestrator:
                     r_span.set_attribute("gen_ai.retrieved_count", retrieved_cnt)
                     r_span.set_attribute("gen_ai.output", f"retrieved {retrieved_cnt} clauses")
 
-                with trace_agent_span(f"statutory_reflection_iter_{iter_num+1}", "AuditorAgent", "gemini-2.0-flash-thinking") as a_span:
+                with trace_agent_span(f"statutory_reflection_iter_{iter_num+1}", "AuditorAgent", "auditor-critic") as a_span:
                     state = await AuditorAgent.audit(state)
                     audit_passed = state.get("audit_passed", True)
                     a_span.set_attribute("gen_ai.audit_passed", audit_passed)

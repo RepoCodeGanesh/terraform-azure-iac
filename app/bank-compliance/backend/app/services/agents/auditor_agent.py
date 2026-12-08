@@ -2,9 +2,10 @@
 BankCompliance AI — Legal & Hallucination Auditor Agent
 ======================================================
 Role: Reflection, Citation Verification & Self-Correction Critic
-Model: Google Gemini 2.0 Flash-Thinking via LiteLLM
+Model: Cross-Vendor Critic (`auditor-critic` -> Azure gpt-5.4-nano / Groq failover via LiteLLM)
 """
 
+import os
 import json
 import time
 import logging
@@ -44,8 +45,11 @@ def _deterministic_confidence(validated_citations: List[Dict[str, Any]], is_vali
     return round(max(0.0, min(1.0, best)), 4)
 
 
+AUDITOR_MODEL = os.getenv("AUDITOR_MODEL", "auditor-critic")
+
+
 class AuditorAgent:
-    """Auditor Agent: Validates legal citations & triggers self-correction loops via Gemini 2.0 Flash-Thinking."""
+    """Auditor Agent: Validates legal citations & triggers self-correction loops via cross-vendor critic."""
     
     @staticmethod
     async def audit(state: AgentExecutionState) -> AgentExecutionState:
@@ -78,7 +82,7 @@ class AuditorAgent:
             state["citations"] = validated_citations
             return state
 
-        # 4. LLM-Assisted Chain-of-Thought Audit via gemini-2.0-flash-thinking (Cloud Fleet only)
+        # 4. LLM-Assisted Cross-Vendor Audit via auditor-critic (Cloud Fleet only)
         if httpx and evidence:
             try:
                 litellm_url = getattr(settings, "LITELLM_URL", "http://litellm:4000/v1")
@@ -88,7 +92,7 @@ class AuditorAgent:
                 user_prompt = f"Query: {state['sanitized_query']}\nRetrieved Citations:\n{context_summary}"
                 
                 payload = {
-                    "model": "gemini-2.0-flash-thinking",
+                    "model": AUDITOR_MODEL,
                     "messages": [
                         {"role": "system", "content": AUDITOR_SYSTEM_PROMPT},
                         {"role": "user", "content": user_prompt}
@@ -100,7 +104,7 @@ class AuditorAgent:
                 with langfuse_observation(
                     name="auditor_llm_call",
                     agent_name="AuditorAgent",
-                    model="gemini-2.0-flash-thinking",
+                    model=AUDITOR_MODEL,
                     as_type="generation",
                     input_data=user_prompt,
                 ) as gen:
@@ -115,7 +119,7 @@ class AuditorAgent:
                         content = data["choices"][0]["message"]["content"].strip()
                         finalize_generation_observation(
                             gen,
-                            model=data.get("model", "gemini-2.0-flash-thinking"),
+                            model=data.get("model", AUDITOR_MODEL),
                             prompt=user_prompt,
                             completion=content,
                             usage=data.get("usage"),

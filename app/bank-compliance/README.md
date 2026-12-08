@@ -19,12 +19,12 @@ app/bank-compliance/
 │   │   └── core/       # Telemetry (OTel GenAI v1.26+) and Runtime Config
 │   └── documents/      # Bundled official RBI Master Direction markdown documents
 ├── chart/              # 📦 Enterprise Helm Package (values.yaml + templates/)
-├── eval/               # 🛡️ CI/CD Quality Gate (evaluate.py + golden_dataset.jsonl)
+├── eval/               # 🛡️ CI/CD Quality Gate (evaluate.py + drift_monitor.py + golden_dataset.jsonl)
 ├── frontend/           # React 18 + Vite SPA (bank.mytaxbot.site)
 │   ├── src/
 │   │   ├── components/ # ChatWindow, DocumentViewer, GenAIOpsDashboard, CitationCard
 │   │   └── App.jsx     # Split-screen, Copilot, and GenAIOps Command Center views
-├── k8s/                # Kubernetes manifests, NetworkPolicies, and KEDA autoscaling
+├── k8s/                # Kubernetes manifests, ArgoCD Application, NetworkPolicies, and KEDA autoscaling
 │   ├── inference/      # 🤖 In-Cluster Sovereign SLM Tier (Qwen-2.5 / Phi-3 on CPU)
 │   └── litellm/        # 🌐 3-Tier Multi-Cloud AI Gateway (Gemini ➔ Azure OpenAI ➔ Private SLM)
 ├── training/           # 🧠 LoRA/PEFT Fine-Tuning & Synthetic DataOps Pipeline
@@ -193,3 +193,12 @@ python training/eval_fine_tuned.py
 | **Stuck Helm Unlock** | `kubectl delete secret -l owner=helm,name=bank-compliance,status=failed -n bank-compliance` | Clears orphan lock secret to unblock failed or stuck Helm deployments. |
 | **FinOps Scale-to-0** | `kubectl scale deploy/vllm-benchmark-inference --replicas=0 -n bank-compliance` | Shuts down GPU/heavy inference benchmark pods to conserve node capacity. |
 | **Cache Invalidation** | `kubectl exec -it deploy/bankc-backend -n bank-compliance -- curl -X POST http://localhost:8000/api/v1/compliance/cache/invalidate` | Purges semantic vector cache in Qdrant after uploading new RBI circulars. |
+
+---
+
+## 🔄 Classical MLOps, Cross-Vendor Auditing & GitOps Parity (KISS, `$0.00` Overhead)
+
+- **Cross-Vendor Critic (`auditor_agent.py` + `litellm-configmap.yaml`):** `AuditorAgent` invokes the `auditor-critic` LiteLLM alias (`azure/gpt-5.4-nano` primary, `groq-llama-70b` fallback) instead of Gemini self-auditing Gemini, eliminating same-model verification bias.
+- **Pull-Based GitOps (`k8s/argocd-application.yaml`):** Declarative ArgoCD `Application` manifest pointing to `app/bank-compliance/chart` with automated `prune` & `selfHeal` (`paired cleanly with push CI`).
+- **Serverless MLflow Registry Hook (`eval/evaluate.py`):** File-backed (`./mlruns`, `try/except ImportError`-guarded) logging of Ragas triad metrics, FinOps cost, artifacts, and `@champion` promotion tags without hosting a tracking server.
+- **Data & Quality Drift Monitor (`eval/drift_monitor.py`):** Pure-Python **PSI** (category distribution shift), **TF Cosine Centroid Drift**, and **Score Regression Gate** runnable via `py app/bank-compliance/eval/drift_monitor.py --fail-on-drift`.
