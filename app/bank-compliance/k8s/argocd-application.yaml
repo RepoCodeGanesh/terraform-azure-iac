@@ -1,0 +1,40 @@
+# ==============================================================================
+# ArgoCD GitOps Declarative Application — BankCompliance AI
+# Pull-based reconciliation pairing with CI-driven `helm upgrade` Golden Path.
+# Targets app/bank-compliance/chart/ cleanly with self-heal & drift pruning.
+# ==============================================================================
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: bank-compliance-ai
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/RepoCodeGanesh/terraform-azure-iac.git
+    targetRevision: main
+    path: app/bank-compliance/chart
+    helm:
+      releaseName: bank-compliance
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: bank-compliance
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

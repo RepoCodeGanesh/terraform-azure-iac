@@ -46,6 +46,7 @@ GOLDEN_DATASET_PATH = EVAL_DIR / "golden_dataset.jsonl"
 RESULTS_PATH = EVAL_DIR / "eval_results.json"
 COST_SUMMARY_PATH = EVAL_DIR / "eval_cost_summary.json"
 ATTESTATION_PATH = EVAL_DIR / "eval_attestation.json"
+DEFAULT_MLFLOW_URI = (EVAL_DIR / "mlruns").as_uri()
 
 # Quality Gate Thresholds
 THRESHOLDS = {
@@ -272,6 +273,77 @@ Output ONLY valid JSON with keys: 'groundedness', 'citation_integrity', 'relevan
     }
 
 # -----------------------------------------------------------------------------
+# 2b. Serverless MLflow Experiment & Champion/Challenger Registry Hook
+# -----------------------------------------------------------------------------
+
+def log_eval_to_mlflow(
+    summary: Dict[str, Any],
+    finops_data: Dict[str, Any],
+    results_path: Path,
+    attestation_path: Path,
+    mode: str,
+    judge_model: str,
+    dataset_sha256: str,
+    dataset_cases: int,
+) -> Dict[str, Any]:
+    """
+    Logs CI evaluation metrics, FinOps telemetry, artifacts, and @champion gate
+    tags to file-backed MLflow (zero tracking server required). Safe no-op if
+    mlflow is not installed in the active environment.
+    """
+    promotion_eligible = bool(
+        summary.get("all_passed")
+        and summary.get("security_pass_rate", 0.0) >= 1.0
+        and summary.get("avg_groundedness", 0.0) >= 4.0
+    )
+    registry_stage = "champion" if promotion_eligible else "challenger-rejected"
+
+    try:
+        import mlflow
+    except ImportError:
+        return {"logged": False, "reason": "mlflow-not-installed", "registry_stage": registry_stage}
+
+    tracking_uri = os.getenv("MLFLOW_TRACKING_URI", DEFAULT_MLFLOW_URI)
+    experiment_name = os.getenv("MLFLOW_EXPERIMENT_NAME", "bankcompliance-rag-evals")
+    prompt_version = os.getenv("PROMPT_VERSION", "v2.0")
+
+    mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_experiment(experiment_name)
+    with mlflow.start_run(run_name=f"eval-{mode}-{int(time.time())}") as run:
+        mlflow.log_params({
+            "mode": mode,
+            "judge_model": judge_model,
+            "prompt_version": prompt_version,
+            "dataset_cases": dataset_cases,
+            "dataset_sha256": dataset_sha256[:12],
+        })
+        mlflow.log_metrics({
+            "avg_groundedness": float(summary["avg_groundedness"]),
+            "avg_citation_integrity": float(summary["avg_citation_integrity"]),
+            "avg_relevance": float(summary["avg_relevance"]),
+            "security_pass_rate": float(summary["security_pass_rate"]),
+            "estimated_cost_usd": float(finops_data.get("estimated_cost_usd", 0.0)),
+            "total_tokens": float(finops_data.get("total_tokens", 0)),
+        })
+        mlflow.set_tags({
+            "registry.stage": registry_stage,
+            "registry.alias": "@champion" if promotion_eligible else "@challenger",
+            "finops.budget_passed": str(bool(summary.get("all_passed"))).lower(),
+        })
+        if results_path.exists():
+            mlflow.log_artifact(str(results_path))
+        if attestation_path.exists():
+            mlflow.log_artifact(str(attestation_path))
+        run_id = getattr(getattr(run, "info", None), "run_id", None)
+    return {
+        "logged": True,
+        "tracking_uri": tracking_uri,
+        "registry_stage": registry_stage,
+        "run_id": run_id,
+    }
+
+
+# -----------------------------------------------------------------------------
 # 3. Main Evaluation Orchestrator & Attestation Generator
 # -----------------------------------------------------------------------------
 
@@ -387,11 +459,12 @@ def run_evaluation_suite(
         json.dump(cost_data, f, indent=2)
 
     # 3. Emit Cryptographic Attestation (SLSA Level 3 Ready)
+    dataset_sha256 = hashlib.sha256(GOLDEN_DATASET_PATH.read_bytes()).hexdigest()
     payload_hash = hashlib.sha256(json.dumps(results, sort_keys=True).encode()).hexdigest()
     attestation = {
         "attestation_version": "2026.08.1",
         "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "dataset_hash": hashlib.sha256(GOLDEN_DATASET_PATH.read_bytes()).hexdigest(),
+        "dataset_hash": dataset_sha256,
         "evaluation_results_sha256": payload_hash,
         "scorecard": {
             "groundedness": round(avg_groundedness, 2),
@@ -405,6 +478,28 @@ def run_evaluation_suite(
     }
     with open(ATTESTATION_PATH, "w", encoding="utf-8") as f:
         json.dump(attestation, f, indent=2)
+
+    eval_summary = {
+        "avg_groundedness": round(avg_groundedness, 2),
+        "avg_citation_integrity": round(avg_citation, 2),
+        "avg_relevance": round(avg_relevance, 2),
+        "security_pass_rate": round(security_pass_rate, 2),
+        "all_passed": all_passed,
+    }
+    mlflow_status = log_eval_to_mlflow(
+        summary=eval_summary,
+        finops_data=cost_data,
+        results_path=RESULTS_PATH,
+        attestation_path=ATTESTATION_PATH,
+        mode=mode,
+        judge_model=judge_model,
+        dataset_sha256=dataset_sha256,
+        dataset_cases=len(dataset),
+    )
+    print(
+        f"  [MLOps] Registry stage={mlflow_status['registry_stage']} | "
+        f"mlflow_logged={mlflow_status['logged']}"
+    )
 
     # 4. Generate GitHub Actions Step Summary if in CI environment
     gh_summary = os.getenv("GITHUB_STEP_SUMMARY")

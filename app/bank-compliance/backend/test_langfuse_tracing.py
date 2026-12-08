@@ -313,9 +313,9 @@ class TestLangfuseTracing(unittest.TestCase):
                         "choices": [{"message": {"content": '{"intent":"compliance_query","domains":["kyc"],"sub_tasks":["NRI KYC V-CIP rules"]}'}}],
                         "usage": {"prompt_tokens": 25, "completion_tokens": 15},
                     })
-                if model == "gemini-2.0-flash-thinking":
+                if model in ("auditor-critic", "gemini-2.0-flash-thinking"):
                     return _FakeResp({
-                        "model": "gemini/gemini-2.0-flash",
+                        "model": "azure/gpt-5.4-nano",
                         "choices": [{"message": {"content": '{"audit_passed": true, "confidence_score": 0.94, "feedback": "Verified"}'}}],
                         "usage": {"prompt_tokens": 30, "completion_tokens": 10},
                     })
