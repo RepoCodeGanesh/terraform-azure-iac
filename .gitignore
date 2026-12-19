@@ -155,3 +155,6 @@ docs/resume/
 *.pdf
 **/raw_pdfs/
 **/mlruns/
+
+# Data Platform generated artifacts
+app/data-platform/artifacts/

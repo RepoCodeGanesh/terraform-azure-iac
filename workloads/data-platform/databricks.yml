@@ -1,0 +1,34 @@
+# Databricks Asset Bundle (DABs) — ready when enable_databricks = true
+# FinOps: single-node cluster with 15-minute auto-termination
+bundle:
+  name: ht-data-ai-platform
+
+resources:
+  jobs:
+    medallion_gold_refresh:
+      name: "[${bundle.target}] medallion-gold-refresh"
+      job_clusters:
+        - job_cluster_key: finops_single_node
+          new_cluster:
+            spark_version: "15.4.x-scala2.12"
+            node_type_id: "Standard_DS3_v2"
+            num_workers: 0
+            autotermination_minutes: 15
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*]"
+            custom_tags:
+              ResourceClass: SingleNode
+              Workload: data-platform
+              CostCenter: data-ai-platform
+      tasks:
+        - task_key: validate_gold_schema
+          job_cluster_key: finops_single_node
+          python_wheel_task:
+            package_name: data_platform
+            entry_point: pipeline
+
+targets:
+  prod:
+    mode: production
+    default: true
