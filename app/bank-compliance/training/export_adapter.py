@@ -21,7 +21,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Merge LoRA Adapters into Base Model & Generate Registry Card")
     parser.add_argument("--base_model", type=str, default="Qwen/Qwen2.5-0.5B-Instruct", help="Base model identifier")
     parser.add_argument("--adapter_dir", type=str, default="./lora_checkpoints/final_adapter", help="Directory of saved LoRA adapter")
-    parser.add_argument("--output_dir", type=str, default="./merged_compliance_model", help="Directory to save merged model")
+    parser.add_argument("--output_dir", type=str, default=str(Path(__file__).resolve().parent / "merged_compliance_model"), help="Directory to save merged model")
     parser.add_argument("--export_format", type=str, choices=["safetensors", "onnx"], default="safetensors", help="Export weights format")
     parser.add_argument("--version", type=str, default="1.0.0", help="Model registry semantic version")
     parser.add_argument("--dry_run", action="store_true", help="Generate registry model card and verify export configuration without downloading weights")
