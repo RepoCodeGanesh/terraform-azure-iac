@@ -45,3 +45,5 @@ targets:
   prod:
     mode: production
     default: true
+    workspace:
+      host: https://adb-7405615616532470.10.azuredatabricks.net

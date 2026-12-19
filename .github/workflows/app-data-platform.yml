@@ -11,6 +11,8 @@ on:
     branches: [main, develop, 'feature/**', 'release/**']
     paths:
       - 'app/data-platform/**'
+      - 'workloads/data-platform/databricks.yml'
+      - 'workloads/data-platform/notebooks/**'
       - '.github/workflows/app-data-platform.yml'
   pull_request:
     branches: [main, develop]
@@ -91,6 +93,17 @@ jobs:
               --auth-mode login \
               --overwrite
           done
+
+      - name: Deploy Databricks Asset Bundle (Entra ID OIDC — zero PATs, $0 idle)
+        if: github.event_name != 'pull_request'
+        working-directory: workloads/data-platform
+        env:
+          DATABRICKS_AUTH_TYPE: azure-cli
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+          databricks bundle validate -t prod
+          databricks bundle deploy -t prod
 
       - name: Publish Step Summary
         if: always()
