@@ -75,7 +75,7 @@ def test_cryptographic_lineage():
         record_test("Provenance verified flag", prov.get("verified") is True)
         record_test("Lineage parent doc hash present", "parent_doc_sha256" in prov.get("provenance", {}))
 
-    card_path = REPO_ROOT / "merged_compliance_model" / "v1.0.0" / "model_card.json"
+    card_path = REPO_ROOT / "app" / "bank-compliance" / "training" / "merged_compliance_model" / "v1.0.0" / "model_card.json"
     record_test("Model registry model_card.json exists", card_path.exists())
     if card_path.exists():
         card_data = json.loads(card_path.read_text(encoding="utf-8"))
