@@ -62,25 +62,13 @@ DOMAIN_SUGGESTIONS = {
     ]
 }
 
-PLANNER_SYSTEM_PROMPT = """You are the Supervisor Planning Agent for an Indian Banking Regulatory Copilot.
-Analyze the user's query and output a JSON object:
-1. "intent": "greeting" (if hello/help), "out_of_scope" (if query is NOT related to banking/finance/compliance, like cooking/sports/movies/plumbing/general chat), or "compliance_query" (if banking/RBI/finance related).
-2. "domains": list of matching RBI domains from ["kyc", "it_governance", "outsourcing", "digital_payments", "digital_lending"] or empty if out of scope.
-3. "sub_tasks": list of concise sub-search queries for vector retrieval.
-Output ONLY valid JSON.
-"""
+from pathlib import Path as _Path
 
-DISAMBIGUATION_SYSTEM_PROMPT = """You are the Conversational Query Disambiguator for an Indian Banking Compliance Copilot.
-Given the chat history and the latest user turn:
-1. Determine if the latest turn is a direct follow-up / clarification to the previous banking topic, OR a new unrelated topic.
-2. If it is an unrelated topic (e.g. plumbing, food, sports, general knowledge), mark "is_followup": false and keep the query as-is.
-3. If it is a genuine follow-up, rewrite it into a self-contained standalone banking query resolving pronouns.
-Output ONLY JSON:
-{
-  "is_followup": true/false,
-  "standalone_query": "rewritten query or original query"
-}
-"""
+_PROMPTS_DIR = _Path(__file__).resolve().parents[3] / "prompts"
+
+PLANNER_SYSTEM_PROMPT = (_PROMPTS_DIR / "supervisor_planner_v1_instructions.txt").read_text(encoding="utf-8")
+
+DISAMBIGUATION_SYSTEM_PROMPT = (_PROMPTS_DIR / "supervisor_disambiguation_v1_instructions.txt").read_text(encoding="utf-8")
 
 
 def _set_out_of_scope(state: AgentExecutionState) -> AgentExecutionState:
