@@ -1,0 +1,108 @@
+# ==============================================================================
+# Workflow: App - Data & Classic MLOps Platform CI/CD
+# Runs: Unit Tests -> Medallion Pipeline -> Classic MLOps (scikit-learn + MLflow + PSI)
+#       -> Zero-Secret OIDC Upload of Bronze/Silver/Gold to ADLS Gen2 (sthtdatppcin01)
+# ==============================================================================
+
+name: App - Data Platform CI/CD
+
+on:
+  push:
+    branches: [main, develop, 'feature/**', 'release/**']
+    paths:
+      - 'app/data-platform/**'
+      - '.github/workflows/app-data-platform.yml'
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'app/data-platform/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  test-build-publish:
+    name: 🧪 Test, Train & Publish Medallion Data Lake
+    runs-on: ubuntu-latest
+    environment: bank-compliance-prod
+    env:
+      STORAGE_ACCOUNT_NAME: sthtdatppcin01
+      MLFLOW_TRACKING_URI: file:${{ github.workspace }}/app/data-platform/artifacts/mlruns
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: 'app/data-platform/requirements.txt'
+
+      - name: Install Python dependencies
+        run: pip install -r app/data-platform/requirements.txt
+
+      - name: Run unit tests (Medallion, DPDP PII Masking, Lineage, Classic ML, PSI)
+        working-directory: app/data-platform
+        run: python -m unittest test_data_platform.py -v
+
+      - name: Run Medallion pipeline (Bronze -> Silver -> Gold)
+        working-directory: app/data-platform
+        run: python pipeline.py
+
+      - name: Run Classic MLOps training, MLflow logging & PSI drift gate
+        working-directory: app/data-platform
+        run: python train_classic_ml.py
+
+      - name: Upload Gold & MLOps artifacts to GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: data-platform-gold-artifacts
+          path: |
+            app/data-platform/artifacts/gold/
+            app/data-platform/sql/fabric_analytics_queries.sql
+          retention-days: 14
+
+      - name: Azure Login (Entra ID OIDC WIF — zero static keys)
+        if: github.event_name != 'pull_request'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.APP_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Upload Bronze / Silver / Gold to ADLS Gen2 (RBAC auth-mode login)
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          for layer in bronze silver gold; do
+            echo "Uploading $layer layer to https://${STORAGE_ACCOUNT_NAME}.blob.core.windows.net/$layer"
+            az storage blob upload-batch \
+              --account-name "${STORAGE_ACCOUNT_NAME}" \
+              --destination "$layer" \
+              --source "app/data-platform/artifacts/$layer" \
+              --auth-mode login \
+              --overwrite
+          done
+
+      - name: Publish Step Summary
+        if: always()
+        run: |
+          echo "### Data & Classic MLOps Platform Summary" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f app/data-platform/artifacts/gold/pipeline_telemetry_summary.json ]; then
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat app/data-platform/artifacts/gold/pipeline_telemetry_summary.json >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f app/data-platform/artifacts/gold/classic_ml_report.json ]; then
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat app/data-platform/artifacts/gold/classic_ml_report.json >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
