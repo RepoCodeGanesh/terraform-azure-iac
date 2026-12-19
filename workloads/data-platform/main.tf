@@ -103,7 +103,7 @@ resource "azurerm_databricks_workspace" "this" {
   name                        = local.dbw_name
   resource_group_name         = azurerm_resource_group.this.name
   location                    = azurerm_resource_group.this.location
-  sku                         = "standard"
+  sku                         = "premium"
   managed_resource_group_name = "${local.rg_name}-dbw-managed"
   tags                        = local.tags
 }
