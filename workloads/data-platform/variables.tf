@@ -20,6 +20,11 @@ variable "shared_law_name" {
   type        = string
 }
 
+variable "shared_key_vault_name" {
+  description = "Shared Key Vault name for ADF zero-secret linked service."
+  type        = string
+}
+
 variable "location" {
   description = "Primary Azure region."
   type        = string

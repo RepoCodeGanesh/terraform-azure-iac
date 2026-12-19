@@ -42,3 +42,21 @@ output "azure_sql_server_fqdn" {
   description = "Optional Azure SQL Server FQDN (null when enable_azure_sql = false)."
   value       = var.enable_azure_sql ? azurerm_mssql_server.this[0].fully_qualified_domain_name : null
 }
+
+output "adf_linked_services" {
+  description = "Configured ADF linked services (zero static keys)."
+  value = [
+    azurerm_data_factory_linked_service_data_lake_storage_gen2.datalake.name,
+    azurerm_data_factory_linked_service_key_vault.shared.name,
+  ]
+}
+
+output "adf_pipeline_name" {
+  description = "Runnable ADF Medallion copy pipeline name."
+  value       = azurerm_data_factory_pipeline.medallion_bronze_audit_copy.name
+}
+
+output "adf_weekly_trigger_name" {
+  description = "Weekly schedule trigger name attached to the copy pipeline."
+  value       = azurerm_data_factory_trigger_schedule.weekly_medallion_audit.name
+}
