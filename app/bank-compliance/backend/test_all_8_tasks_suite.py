@@ -80,7 +80,7 @@ def run_suite():
         test_assert("parent_doc_sha256" in prov.get("provenance", {}), "Parent doc hash present in audit receipt")
 
     # Model Card verification
-    card_path = REPO_ROOT / "merged_compliance_model" / "v1.0.0" / "model_card.json"
+    card_path = REPO_ROOT / "app" / "bank-compliance" / "training" / "merged_compliance_model" / "v1.0.0" / "model_card.json"
     test_assert(card_path.exists(), "Model registry model_card.json exists")
     if card_path.exists():
         card_data = json.loads(card_path.read_text(encoding="utf-8"))
