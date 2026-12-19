@@ -26,15 +26,11 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-AUDITOR_SYSTEM_PROMPT = """You are the Legal & Hallucination Auditor Agent for Indian Banking Compliance.
-Evaluate if the retrieved RBI Master Direction citations sufficiently answer the compliance query without legal hallucination.
-Output ONLY a JSON object:
-{
-  "audit_passed": true/false,
-  "confidence_score": 0.0 - 1.0,
-  "feedback": "brief reason or required search terms"
-}
-"""
+from pathlib import Path as _Path
+
+AUDITOR_SYSTEM_PROMPT = (
+    _Path(__file__).resolve().parents[3] / "prompts" / "auditor_v1_instructions.txt"
+).read_text(encoding="utf-8")
 
 def _deterministic_confidence(validated_citations: List[Dict[str, Any]], is_valid: bool) -> float:
     """Computes a normalized deterministic confidence score [0.0, 1.0] from verified clauses."""

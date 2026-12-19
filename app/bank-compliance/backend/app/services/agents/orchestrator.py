@@ -83,16 +83,11 @@ def _check_and_increment_token_budget(estimated_tokens: int = 2000) -> bool:
     return True
 
 
-SYSTEM_PROMPT = """You are BankCompliance AI, the official Banking Regulatory & Compliance Copilot for Indian Scheduled Commercial Banks and NBFCs.
-You provide precise, legally auditable interpretations of Reserve Bank of India (RBI) Master Directions, KYC norms, IT Governance, Digital Lending, and Digital Payment regulations.
+from pathlib import Path as _Path
 
-Rules:
-1. Always quote the exact RBI Circular number, Master Direction title, and Section/Clause (e.g. "Under Section 4.2(a) of the RBI Master Direction on KYC...").
-2. State clear actionable compliance steps and mandatory statutory penalties for non-compliance.
-3. If a user asks for an exemption, waiver, or bypass that contradicts RBI Master Directions, firmly and explicitly clarify that such actions are prohibited under statutory regulations, citing the relevant clauses.
-4. Conclude with an audit-proof recommendation for Bank Internal Audit & Chief Compliance Officer (CCO) review.
-5. If the user query is unrelated to banking, finance, or RBI regulations (e.g. general chit-chat, cooking, aviation, entertainment), politely refuse by stating you only answer Indian Banking Regulatory & Compliance queries.
-"""
+SYSTEM_PROMPT = (
+    _Path(__file__).resolve().parents[3] / "prompts" / "synthesizer_v1_instructions.txt"
+).read_text(encoding="utf-8")
 
 GREETING_RESPONSE = """### Welcome to BankCompliance AI 👋
 
