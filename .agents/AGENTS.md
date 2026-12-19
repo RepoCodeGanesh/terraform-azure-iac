@@ -17,9 +17,11 @@ terraform-azure-iac/
 │   └── shared-services/        # Shared-services sub (859a785c) — APIM, Log Analytics, Key Vault
 ├── workloads/
 │   ├── tax-advisor/            # TaxBot IaC — Apps-prod sub (f4ffefe1)
-│   └── bank-compliance-ai-aks/ # BankCompliance IaC — Apps-prod sub (f4ffefe1)
+│   ├── bank-compliance-ai-aks/ # BankCompliance IaC — Apps-prod sub (f4ffefe1)
+│   └── data-platform/          # ADLS Gen2 + ADF + Databricks DABs IaC — Apps-prod sub (f4ffefe1)
 ├── app/
 │   ├── tax-advisor/            # TaxBot app code (React + Python Function App)
+│   ├── data-platform/          # Medallion pipeline, Fabric T-SQL, Classic MLOps (MLflow + PSI)
 │   └── bank-compliance/        # BankCompliance app code (React + FastAPI + Helm/k8s manifests)
 │       ├── backend/            # FastAPI backend + Dockerfile
 │       ├── frontend/           # React Vite SPA (bank.mytaxbot.site)
@@ -66,6 +68,12 @@ Tenant ID: `4cef0d84-84d6-4ed0-8abe-773b015bcf99`
   - `content_safety_endpoint` → set in backend ConfigMap
   - `static_web_app_api_key` → GitHub Secret `AZURE_STATIC_WEB_APPS_API_TOKEN`
 
+### Workload 3: Enterprise Data & Classic MLOps Platform
+- **IaC:** `workloads/data-platform/` (`rg-ht-datp-p-cin-01`, `$0` idle)
+- **App:** `app/data-platform/` (`pipeline.py`, `sql/fabric_analytics_queries.sql`, `train_classic_ml.py`, `test_data_platform.py`)
+- **CI/CD:** `.github/workflows/workload-data-platform.yml` / `.github/workflows/app-data-platform.yml`
+- **Stack:** ADLS Gen2 HNS (`sthtdatppcin01`, `shared_access_key_enabled = false`, `bronze/silver/gold`), ADF (`adf-ht-datp-p-cin-01`, MI, `ls_kv_shared`, `pl_medallion_bronze_audit_copy`, weekly trigger `tr_weekly_medallion_audit`), Azure Databricks Premium (`dbw-ht-datp-p-cin-01`, DABs OIDC deploy, zero PATs), Microsoft Fabric Free Trial (`ht-data-ai-platform` / `lh_ht_datp_gold`, OneLake Shortcut + T-SQL Endpoint), `scikit-learn` + `MLflow` + PSI drift gate.
+
 ---
 
 ## CI/CD Authentication (Workload Identity Federation)
@@ -94,6 +102,7 @@ State files are path-keyed — **git repo location does not affect state**.
 | `platform/shared-services` | `shared-services/prod.tfstate` |
 | `workloads/tax-advisor` | `workloads/tax-advisor/prod.tfstate` |
 | `workloads/bank-compliance-ai-aks` | `workloads/bank-compliance-ai-aks/prod.tfstate` |
+| `workloads/data-platform` | `workloads/data-platform/prod.tfstate` |
 
 ---
 
@@ -107,7 +116,7 @@ State files are path-keyed — **git repo location does not affect state**.
 6. LiteLLM image must be pinned to a specific version tag — never use `:main-latest`.
 7. **Document All Incident Learnings:** Whenever a bug, workflow failure, or edge-case is resolved, immediately add the root cause and remediation steps to [`docs/TROUBLESHOOTING.md`](../docs/TROUBLESHOOTING.md).
 8. **Visual Presentation Standard:** Prefer clean ASCII box diagrams, Unicode structured flowcharts, and comparative Markdown tables over raw Mermaid blocks to guarantee 100% reliable rendering across all chat interfaces, IDE panels, and web viewers.
-9. **Frequent Documentation & Confluence Maintenance:** Proactively update local markdown docs (`docs/confluence/`, `README.md`, `PROJECT_CONTEXT.md`) and keep live Atlassian Confluence (`HT` space) synchronized whenever code, infrastructure, or policies evolve.
+9. **Frequent Documentation Maintenance:** Proactively update local markdown docs (`README.md`, `docs/PROJECT_CONTEXT.md`, `docs/platform-guide/`) whenever code, infrastructure, or policies evolve. (`docs/confluence/` and `sync-confluence-docs.yml` were retired.)
 10. **Strict Declarative Infrastructure Lifecycle (Zero Out-of-Band Cloud Deletions):** Never perform manual or out-of-band resource deletions via Azure CLI (`az resource delete`, `az group delete`) or Portal clicks. All resource deprecations and deletions must be executed strictly declaratively: remove the resource from the `.tf` code and let Terraform destroy it via `terraform plan` and `terraform apply` (or through the unified CI/CD pipeline) to preserve remote state integrity and prevent out-of-band drift.
 11. **Strict Variable Separation (Zero Hardcoding in `variables.tf`):** Never define environment-specific values, Entra ID Principal Object IDs, subscription IDs, or tenant credentials as `default = "..."` inside `variables.tf`. `variables.tf` must strictly define schema and types only; all concrete values must reside exclusively in environment `.tfvars` files (`prod.tfvars`, `dev.tfvars`) and passed via `-var-file`.
 12. **Mandatory Visual Browser Verification:** Whenever changes affect the frontend UI, API responses rendered in the browser, or live endpoints (`bank.mytaxbot.site`, `www.mytaxbot.site`), always run an actual browser visual test (verifying rendered elements, network requests, and interactive flows) before closing the task.
@@ -140,9 +149,5 @@ State files are path-keyed — **git repo location does not affect state**.
 ---
 
 ## 🤖 Developer AI Tooling & Environment Context
-- **Primary Focus:** Enterprise AI Platform Engineering, GenAIOps, LLMOps, and Cloud-Native DataOps.
-- **AI Ecosystem:** Google AI Plus (Gemini Pro long-context analysis), Antigravity IDE, NotebookLM (regulatory PDF analysis), Azure AI Services.
-- **Atlassian Confluence Space:** `HappyTechies Cloud & AI Platform` (`HT`) at `https://happytechies.atlassian.net/wiki/spaces/HT/overview`.
-  - **Account Email:** `richtextforganesh@outlook.com`
-  - **Secret Location:** Azure Key Vault `kv-ht-ss-p-cin-01` (secret: `confluence-api-token` in Shared Services sub `859a785c-bd38-402d-b595-1f44f40fb9bf`).
-  - **Auto-Sync Script:** `scripts/sync_to_confluence.py` (converts markdown to storage XHTML and updates Space `HT` via REST API).
+- **Primary Focus:** Enterprise Cloud, Data & AI Platform Engineering, GenAIOps, Classic MLOps (`AI-300`), and Cloud-Native DataOps (`DP-600/DP-700`, `SC-500`).
+- **AI Ecosystem:** Google AI Plus (Gemini Pro long-context analysis), Antigravity IDE, NotebookLM (regulatory PDF analysis), Azure AI Services, Microsoft Fabric Trial (`MyTaxBot` tenant).
