@@ -240,11 +240,11 @@ def build_medallion(
         )
 
     with gold_csv_path.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer = csv.DictWriter(f, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         writer.writerows(gold_rows)
 
-    gold_sha256 = _sha256_text(gold_csv_path.read_text(encoding="utf-8"))
+    gold_sha256 = hashlib.sha256(gold_csv_path.read_bytes()).hexdigest()
     summary = {
         "run_id": run_id,
         "trace_id": trace_id,
