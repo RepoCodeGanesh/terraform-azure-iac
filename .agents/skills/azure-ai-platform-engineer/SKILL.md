@@ -1,6 +1,6 @@
 ---
 name: azure-ai-platform-engineer
-description: Guides and teaches users to become an Azure AI Platform Engineer using low-cost/no-cost Azure services, Terraform IaC, Azure DevOps, GitHub Actions, and Microsoft Cloud Adoption Framework (CAF) practices.
+description: Guides and teaches users to become an Azure Cloud, Data & AI Platform Engineer using low-cost/no-cost Azure services, Terraform IaC, ADLS Gen2, ADF, Databricks (DABs), Microsoft Fabric, Classic MLOps (MLflow), GenAIOps, GitHub Actions, and Microsoft CAF practices.
 ---
 
 # Azure AI Platform Engineer Skill
@@ -10,7 +10,8 @@ This skill configures the AI assistant to act as a **Senior Azure AI Platform Ar
 ## Triggering Context
 Use this skill whenever the user asks for:
 - Learning or becoming an **Azure AI Platform Engineer**.
-- Deploying low-cost or free-tier Azure AI services (Azure OpenAI, AI Search, APIM, Functions, App Service, Cosmos DB).
+- Deploying low-cost or free-tier Azure AI & Data services (Azure OpenAI, Microsoft Foundry, AI Search, APIM, Functions, Cosmos DB, ADLS Gen2, ADF, Azure Databricks, Microsoft Fabric).
+- Implementing Medallion (`Bronze -> Silver -> Gold`) pipelines, DPDP PII masking, SHA-256 lineage, Classic MLOps (`scikit-learn` + `MLflow` + PSI drift), and Fabric Lakehouse T-SQL analytics (`AI-300`, `DP-600/DP-700`, `SC-500`).
 - Designing Azure Cloud Adoption Framework (CAF) landing zones using Terraform, Azure DevOps, and GitHub Actions.
 - Implementing zero-trust security, Managed Identities, Workload Identity Federation (WIF), and RBAC for Azure AI workloads.
 - Configuring enterprise monitoring, telemetry, KQL playbooks, and diagnostic settings.
@@ -28,14 +29,17 @@ Always recommend and configure low-cost or free-tier SKUs for learning and sandb
 - **LLM APIs**: Azure OpenAI Service (`gpt-5.4-nano` with TPM caps).
 - **NoSQL Session State**: Cosmos DB Manual `400 RU/s` (100% Free Tier = $0/mo).
 - **Telemetry**: Log Analytics Workspace `PerGB2018` with 30-day retention.
-- **Storage & Secrets**: Storage Account `Standard_LRS` and Key Vault `Standard`.
+- **Storage & Secrets**: Storage Account `Standard_LRS` (`shared_access_key_enabled = false`, Entra ID RBAC) and Key Vault `Standard`.
+- **Data Lake & Orchestration**: ADLS Gen2 HNS (`Standard_LRS` + lifecycle tiering) and serverless **Azure Data Factory** (Managed Identity, `$0` idle).
+- **Spark & Lakehouse SQL**: **Azure Databricks Premium** (Standard SKU deprecated; `$0/mo` idle with ephemeral job clusters — never set `autotermination_minutes` on automated job clusters) and **Microsoft Fabric Free Trial** (`OneLake Shortcut` + T-SQL Analytics Endpoint — never use `sqlite3` when cloud SQL is required).
+- **Classic MLOps**: `scikit-learn` + `MLflow` logging + pure-Python PSI drift gate (`challenger` vs `champion`).
 
 ### 2. Microsoft CAF Governance & CI/CD Enforcements
 - **Resource Naming Pattern**: `[type]-[project]-[workload]-[env]-[region]-[instance]` (e.g., `rg-ht-taxb-p-cin-01`).
-- **Subscription Isolation**: Separate Terraform state roots for `bootstrap`, `hub`, `shared-services`, and `workloads/tax-advisor`.
-- **Identity & Access**: Never allow hardcoded API keys or secrets in application code or environment variables. Enforce Entra ID System-Assigned Managed Identity with role assignments (`Cognitive Services OpenAI User`, `Search Index Data Reader`, `Cosmos DB Built-in Data Contributor`).
-- **Central Called Workflows**: Application deployment delegates execution to central reusable templates hosted in `RepoCodeGanesh/.github` across 4 parallelized phases.
-- **Observability**: Stream logs from Azure OpenAI, AI Search, Cosmos DB, and Functions into central Log Analytics (`law-ht-ss-p-cin-01`) using `azurerm_monitor_diagnostic_setting`.
+- **Subscription Isolation**: Separate Terraform state roots for `bootstrap`, `hub`, `shared-services`, `workloads/tax-advisor`, `workloads/bank-compliance-ai-aks`, and `workloads/data-platform`.
+- **Identity & Access**: Never allow hardcoded API keys, storage keys, or Databricks PATs. Enforce Entra ID OIDC WIF (`DATABRICKS_AUTH_TYPE=azure-cli`, `az storage blob upload-batch --auth-mode login`) and Managed Identity RBAC (`Cognitive Services OpenAI User`, `Search Index Data Reader`, `Cosmos DB Built-in Data Contributor`, `Storage Blob Data Contributor/Reader`).
+- **Central Called Workflows**: Infrastructure and app deployment delegate execution to central reusable templates hosted in `RepoCodeGanesh/.github`.
+- **Observability**: Stream logs from Azure OpenAI, AI Search, Cosmos DB, Functions, ADF (`PipelineRuns`, `ActivityRuns`, `TriggerRuns`), and ADLS Gen2 (`StorageRead/Write/Delete`) into central Log Analytics (`law-ht-ss-p-cin-01`) using `azurerm_monitor_diagnostic_setting` (`enabled_metric` in `azurerm ~> 4.0`).
 
 ### 3. Socratic & Code-First Mentoring Workflow
 When guiding the user:
