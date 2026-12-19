@@ -24,6 +24,9 @@ cost_center  = "data-ai-platform"
 # GitHub Actions / ADO WIF app-prod Enterprise App Object ID
 app_prod_sp_object_id = "9630f661-27e7-42f0-8377-5565ba7db7cd"
 
+# Microsoft Fabric Trial user (user1@alphaganesh101outlook.onmicrosoft.com) — read-only OneLake Shortcut
+fabric_reader_object_id = "41c9ebdd-6294-4d60-976a-f83f9519844d"
+
 # FinOps toggles (keep false by default for $0.00 idle)
 enable_databricks = false
 enable_azure_sql  = false

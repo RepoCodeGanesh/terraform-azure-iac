@@ -70,6 +70,11 @@ variable "app_prod_sp_object_id" {
   type        = string
 }
 
+variable "fabric_reader_object_id" {
+  description = "Entra ID Object ID of the Microsoft Fabric user granted read-only OneLake Shortcut access."
+  type        = string
+}
+
 variable "enable_databricks" {
   description = "Toggle optional Azure Databricks Workspace (default false for $0 idle)."
   type        = bool
