@@ -28,8 +28,8 @@ app_prod_sp_object_id = "9630f661-27e7-42f0-8377-5565ba7db7cd"
 # Microsoft Fabric Trial user (user1@alphaganesh101outlook.onmicrosoft.com) — read-only OneLake Shortcut
 fabric_reader_object_id = "41c9ebdd-6294-4d60-976a-f83f9519844d"
 
-# FinOps toggles (keep false by default for $0.00 idle)
-enable_databricks = false
+# FinOps toggles (Databricks workspace is $0/mo idle with zero running clusters)
+enable_databricks = true
 enable_azure_sql  = false
 
 # Used only if enable_azure_sql = true (Entra-only auth, zero SQL passwords)

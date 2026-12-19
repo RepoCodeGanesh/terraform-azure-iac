@@ -1,12 +1,12 @@
-# Databricks Asset Bundle (DABs) — ready when enable_databricks = true
-# FinOps: single-node cluster with 15-minute auto-termination
+# Databricks Asset Bundle (DABs) — Production Data & Classic MLOps Jobs
+# FinOps: Single-node ephemeral job cluster with 15-min auto-termination ($0 idle)
 bundle:
   name: ht-data-ai-platform
 
 resources:
   jobs:
-    medallion_gold_refresh:
-      name: "[${bundle.target}] medallion-gold-refresh"
+    medallion_and_mlops_job:
+      name: "[${bundle.target}] medallion-lineage-and-classic-mlops"
       job_clusters:
         - job_cluster_key: finops_single_node
           new_cluster:
@@ -22,11 +22,24 @@ resources:
               Workload: data-platform
               CostCenter: data-ai-platform
       tasks:
-        - task_key: validate_gold_schema
+        - task_key: medallion_lineage_check
           job_cluster_key: finops_single_node
-          python_wheel_task:
-            package_name: data_platform
-            entry_point: pipeline
+          notebook_task:
+            notebook_path: ./notebooks/01_medallion_lineage_check.py
+            base_parameters:
+              storage_account: "sthtdatppcin01"
+              container: "gold"
+              file_name: "compliance_eval_gold.csv"
+        - task_key: classic_ml_mlflow_tracking
+          depends_on:
+            - task_key: medallion_lineage_check
+          job_cluster_key: finops_single_node
+          notebook_task:
+            notebook_path: ./notebooks/02_classic_ml_mlflow_check.py
+            base_parameters:
+              storage_account: "sthtdatppcin01"
+              container: "gold"
+              file_name: "compliance_eval_gold.csv"
 
 targets:
   prod:
