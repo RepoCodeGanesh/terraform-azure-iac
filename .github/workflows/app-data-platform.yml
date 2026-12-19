@@ -76,7 +76,7 @@ jobs:
         with:
           client-id: ${{ secrets.APP_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          subscription-id: 'f4ffefe1-d689-4059-969c-ccc73e2a11d4'
 
       - name: Upload Bronze / Silver / Gold to ADLS Gen2 (RBAC auth-mode login)
         if: github.event_name != 'pull_request'
