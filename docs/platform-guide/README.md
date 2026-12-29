@@ -85,6 +85,7 @@ Click any guide below for detailed specs, operational runbooks, and deep-dive te
 | **12** | **PEFT/LoRA Fine-Tuning & Sovereign SLMs** | LoRA SFT training engine, in-cluster private SLMs (CPU), RAG vs LoRA tradeoff matrix. | [12-fine-tuning-and-private-slm-guide.md](12-fine-tuning-and-private-slm-guide.md) |
 | **13** | **Kubernetes Daily Operations Runbook** | Daily `kubectl`/`helm` commands with operational purposes, 10 triage tiers, triage cards. | [13-kubernetes-daily-operations-runbook.md](13-kubernetes-daily-operations-runbook.md) |
 | **14** | **Azure Databricks Platform Architect** | Official-docs-style study & reference guide (Workspace Admin, Entra/SCIM/UC, VNet Injection, UDR/Firewall, Private Link, NCC, CMK vs PMK vs MI, FinOps). | [14-azure-databricks-platform-architect-guide.md](14-azure-databricks-platform-architect-guide.md) |
+| **15** | **Azure AI Platform Engineering (Visual Playbook)** | 7-Module (100%) MS-Certified-style visual guide with 5 custom infographics, OWASP LLM, Foundry/APIM, Bank RAG whiteboard, KQL, war stories & 15 graded mock Q&As. | [15-azure-ai-platform-engineering-visual-guide.md](15-azure-ai-platform-engineering-visual-guide.md) |
 
 ---
 

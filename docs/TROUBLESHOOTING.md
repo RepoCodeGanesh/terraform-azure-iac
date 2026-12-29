@@ -577,4 +577,12 @@
   2. Removed hardcoded `workspace.host` from `workloads/data-platform/databricks.yml` and updated `.github/workflows/app-data-platform.yml` to skip DABs deploy cleanly when no workspace exists and resolve `DATABRICKS_HOST` dynamically via built-in `az resource list`/`show` upon re-enable.
   3. Unmanaged `ml-ai300` resources (workspace/compute OS `P10` disk + ACR) must be deleted together (confirming nothing needed remains) — deleting only a stopped VM leaves disk/ACR charges running.
 
+### 86. `Warned` (`ReadOnlyDisabledSubscription`) Subscription Blocks Terraform State Locks as `403 AuthorizationPermissionMismatch`
+* **Symptom:** Both GitHub Actions (`app-prod` OIDC) and local CLI (`Owner` + `Data Plane Owner`) succeeded on `GET`/`HEAD` of `workloads/data-platform/prod.tfstate` yet failed on `PUT ...?comp=lease` with `403 AuthorizationPermissionMismatch` (`blob metadata "terraformlockid" was empty`).
+* **Root Cause:** The **`bootstrap`** (`7689ad81-...`), `Shared-services`, and `Hub-prod` subscriptions had flipped to **`Warned`** (read-only) due to billing, while cached `az account list` still displayed `Enabled`. Attempting RBAC changes returned `ReadOnlyDisabledSubscription`. After payment cleared and `bootstrap` returned to `Enabled`, state locking immediately worked — and interactive CLI delete hit Azure's mandatory MFA policy (`401 MFAforAzure`).
+* **Resolution:**
+  1. Always verify live subscription state via ARM (`az rest --method get --url https://management.azure.com/subscriptions/<id>?api-version=2022-12-01`) when `PUT ?comp=lease` fails for identities that already hold `Storage Blob Data Contributor`.
+  2. Settle any overdue invoice in Cost Management + Billing until `bootstrap` returns to `Enabled`.
+  3. Trigger the declarative **GitHub Actions** workflow (`Workload - Data Platform IaC` using `app-prod` Service Principal OIDC WIF, which does not require interactive user MFA) to execute the locked Terraform destroy of `dbw-ht-datp-p-cin-01`.
+
 
