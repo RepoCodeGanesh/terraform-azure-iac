@@ -567,4 +567,14 @@
 * **Root Cause:** (1) `azure-ai-projects` client mismatch / zero pre-deployed assistants inside `proj-taxbot-foundry-01`. (2) `get_foundry_openai_client()` checked static `FOUNDRY_API_KEY` (stale) before `DefaultAzureCredential()` Managed Identity RBAC, and `invoke_foundry_agent()` tried `invoke_gemini()` (`GEMINI_API_KEY` invalid) before Foundry Direct `gpt-5.4-mini`. (3) Function App setting `GROQ_MODEL` was `llama-3.3-70b-versatile`, which is absent from the active Groq project's accessible model list (`openai/gpt-oss-120b` is active).
 * **Resolution:** Updated `get_foundry_openai_client()` in `function_app.py` to prefer passwordless Entra ID `DefaultAzureCredential` (`cognitiveservices.azure.com`) first with key fallback, ordered Foundry Direct (`gpt-5.4-mini`) ahead of multi-cloud Gemini fallback, guarded `hasattr(agents_ops, "get_agent")`, and updated live `GROQ_MODEL` on `func-ht-taxb-p-cin-01` to `openai/gpt-oss-120b`.
 
+### 85. Idle Azure Databricks Managed NAT Gateway & Unmanaged Azure ML P10/ACR Cost Leak (`Apps-prod`)
+* **Symptom:** `Apps-prod` Cost Analysis (Dec 2026) hit `INR 3,493.04` despite stopped AKS and zero running Databricks clusters: `ml-ai300-worspace` (`P10 LRS Disk`, `INR 1,680.99`), `ml-ai300` Basic ACR (`INR 434.05`), Databricks managed `nat-gateway` (`INR 998.39` with only `INR 0.06` data processed), and `nat-gw-public-ip` (`INR 110.93`) accounted for **92.3%** (`INR 3,224.36`) of the bill.
+* **Root Cause:**
+  1. `workloads/data-platform/prod.tfvars` assumed Databricks Premium was `$0/mo` idle with zero clusters (`enable_databricks = true`), overlooking the workspace's managed RG (`rg-ht-datp-p-cin-01-dbw-managed`) where Azure Databricks automatically provisions a **Standard NAT Gateway + Static Public IP** billed 24/7.
+  2. Out-of-band study RG `ml-ai300` (outside Terraform) left behind a 128 GiB `P10` Premium SSD disk and auto-created Basic Container Registry; stopping a VM/compute instance does not stop disk or ACR billing.
+* **Resolution:**
+  1. Declaratively set `enable_databricks = false` in `workloads/data-platform/prod.tfvars` (Rule #10 — never manually delete the managed RG) so Terraform cleanly destroys the workspace, `nat-gateway`, and `nat-gw-public-ip` while keeping ADLS Gen2 and ADF intact.
+  2. Removed hardcoded `workspace.host` from `workloads/data-platform/databricks.yml` and updated `.github/workflows/app-data-platform.yml` to skip DABs deploy cleanly when no workspace exists and resolve `DATABRICKS_HOST` dynamically via built-in `az resource list`/`show` upon re-enable.
+  3. Unmanaged `ml-ai300` resources (workspace/compute OS `P10` disk + ACR) must be deleted together (confirming nothing needed remains) — deleting only a stopped VM leaves disk/ACR charges running.
+
 

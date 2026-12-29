@@ -72,7 +72,7 @@ Tenant ID: `4cef0d84-84d6-4ed0-8abe-773b015bcf99`
 - **IaC:** `workloads/data-platform/` (`rg-ht-datp-p-cin-01`, `$0` idle)
 - **App:** `app/data-platform/` (`pipeline.py`, `sql/fabric_analytics_queries.sql`, `train_classic_ml.py`, `test_data_platform.py`)
 - **CI/CD:** `.github/workflows/workload-data-platform.yml` / `.github/workflows/app-data-platform.yml`
-- **Stack:** ADLS Gen2 HNS (`sthtdatppcin01`, `shared_access_key_enabled = false`, `bronze/silver/gold`), ADF (`adf-ht-datp-p-cin-01`, MI, `ls_kv_shared`, `pl_medallion_bronze_audit_copy`, weekly trigger `tr_weekly_medallion_audit`), Azure Databricks Premium (`dbw-ht-datp-p-cin-01`, DABs OIDC deploy, zero PATs), Microsoft Fabric Free Trial (`ht-data-ai-platform` / `lh_ht_datp_gold`, OneLake Shortcut + T-SQL Endpoint), `scikit-learn` + `MLflow` + PSI drift gate.
+- **Stack:** ADLS Gen2 HNS (`sthtdatppcin01`, `shared_access_key_enabled = false`, `bronze/silver/gold`), ADF (`adf-ht-datp-p-cin-01`, MI, `ls_kv_shared`, `pl_medallion_bronze_audit_copy`, weekly trigger `tr_weekly_medallion_audit`), optional Azure Databricks Premium (`enable_databricks = false` when idle — managed NAT Gateway + Public IP bills ~₹1,109/mo even with zero clusters; DABs auto-discovers `DATABRICKS_HOST` and skips when off), Microsoft Fabric Free Trial (`ht-data-ai-platform` / `lh_ht_datp_gold`, OneLake Shortcut + T-SQL Endpoint), `scikit-learn` + `MLflow` + PSI drift gate.
 
 ---
 
@@ -133,13 +133,13 @@ State files are path-keyed — **git repo location does not affect state**.
 
 ## 🛠️ Operational Troubleshooting & Critical Guardrails
 
-> **Full Historical Incident Catalog (#1–#82):** Archived cleanly in [`docs/TROUBLESHOOTING.md`](../docs/TROUBLESHOOTING.md) (keep `.agents/AGENTS.md` concise so agent context is never truncated).
+> **Full Historical Incident Catalog (#1–#85):** Archived cleanly in [`docs/TROUBLESHOOTING.md`](../docs/TROUBLESHOOTING.md) (keep `.agents/AGENTS.md` concise so agent context is never truncated).
 
-| Area | Critical Guardrail (Summary of #1–#82) |
+| Area | Critical Guardrail (Summary of #1–#85) |
 |---|---|
 | **Terraform Roots** | Always run `terraform init -reconfigure -backend-config=backend.hcl -input=false` (`ARM_USE_OIDC=true`) and pass `-var-file=prod.tfvars`. Keep `variables.tf` schema-only (Rule #11). |
 | **APIM OpenAPI Sync** | Keep `workloads/bank-compliance-ai-aks/apim.tf` with `display_name = "BankCompliance AI API"` and `operations = {}`; CI/CD `az apim api import` owns live routes. Keep `enable_llm_token_policies = false` on `Consumption_0` (`llm-token-limit` requires `Basic v2+`). |
-| **AKS Power State** | Start stopped AKS (`az aks start`) before any `terraform apply` or Helm upgrade; stop AKS (`az aks stop`) after verification so VM compute is `$0.00/hr` idle. |
+| **AKS & Databricks Power/FinOps** | Start stopped AKS (`az aks start`) before any `terraform apply` or Helm upgrade; stop AKS (`az aks stop`) after verification so VM compute is `$0.00/hr` idle. Keep `enable_databricks = false` in `workloads/data-platform/prod.tfvars` when idle (managed NAT Gateway + PIP bills 24/7 even with zero clusters; #85). |
 | **LiteLLM & Observability** | Never use `latency-based-routing` (Enterprise license crash); use `least-busy` or `simple-shuffle`. Keep internal web app routing (no public LB IP) and use the two-layer observability stack (**Langfuse Cloud US** OTel v4/v5 + **Azure Container Insights** `law-ht-ss-p-cin-01`). |
 | **Cognitive Soft-Delete** | If OpenAI / Content Safety creation hits `FlagMustBeSetForRestore`, purge with `az cognitiveservices account purge`. |
 | **GitHub Actions** | Single quotes only in `${{ '...' }}`; no dynamic `secrets[matrix.*]`; pass values via step `env:`; resolve matrix targets in a setup job (`$GITHUB_OUTPUT` compact JSON); grant caller `actions: read` when calling reusable Checkov/SARIF workflows. |

@@ -94,13 +94,22 @@ jobs:
               --overwrite
           done
 
-      - name: Deploy Databricks Asset Bundle (Entra ID OIDC — zero PATs, $0 idle)
+      - name: Deploy Databricks Asset Bundle (Entra ID OIDC — skips when disabled)
         if: github.event_name != 'pull_request'
         working-directory: workloads/data-platform
         env:
           DATABRICKS_AUTH_TYPE: azure-cli
+          DATA_PLATFORM_RG: rg-ht-datp-p-cin-01
         run: |
           set -euo pipefail
+          DBW_ID="$(az resource list --resource-group "${DATA_PLATFORM_RG}" --resource-type Microsoft.Databricks/workspaces --query '[0].id' -o tsv)"
+          if [ -z "${DBW_ID}" ]; then
+            echo "No Databricks workspace found in ${DATA_PLATFORM_RG} (enable_databricks = false). Skipping DABs deploy."
+            exit 0
+          fi
+          DBW_URL="$(az resource show --ids "${DBW_ID}" --query 'properties.workspaceUrl' -o tsv)"
+          export DATABRICKS_HOST="https://${DBW_URL}"
+          echo "Deploying DABs to ${DATABRICKS_HOST}"
           curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
           databricks bundle validate -t prod
           databricks bundle deploy -t prod

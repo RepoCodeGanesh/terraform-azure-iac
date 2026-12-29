@@ -44,5 +44,5 @@ targets:
   prod:
     mode: production
     default: true
-    workspace:
-      host: https://adb-7405615616532470.10.azuredatabricks.net
+    # workspace.host intentionally omitted so CI/CD resolves DATABRICKS_HOST dynamically via `az resource list/show`
+    # when enable_databricks = true (recreating the workspace assigns a new adb-*.azuredatabricks.net URL).
