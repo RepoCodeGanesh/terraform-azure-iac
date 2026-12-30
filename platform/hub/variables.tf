@@ -110,5 +110,4 @@ variable "management_subnet_prefix" {
 variable "app_prod_sp_object_id" {
   description = "Object ID of the app-prod Service Principal for VNet Peering authorization."
   type        = string
-  default     = "9630f661-27e7-42f0-8377-5565ba7db7cd"
 }

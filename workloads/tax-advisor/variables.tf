@@ -184,7 +184,6 @@ variable "enable_role_assignments" {
 variable "alert_email_address" {
   description = "Email address or distribution list for Azure Monitor operational alerts."
   type        = string
-  default     = "ganesank@mytaxbot.site"
 }
 
 variable "enable_observability_agent" {

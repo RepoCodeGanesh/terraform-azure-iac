@@ -15,8 +15,10 @@ pipelines/
 ├── azure-cicd-platform-shared-services.yml        # Pipeline for platform/shared-services (APIM, LAW, AI)
 ├── azure-cicd-workload-tax-advisor.yml            # Pipeline for workloads/tax-advisor (IaC)
 ├── azure-cicd-workload-bank-compliance-aks.yml    # Pipeline for workloads/bank-compliance-ai-aks (IaC)
+├── azure-cicd-workload-data-platform.yml           # Pipeline for workloads/data-platform (IaC, enable_databricks toggle)
 ├── azure-cicd-app-tax-advisor.yml                 # Pipeline for app/tax-advisor (React + Python Functions)
 ├── azure-cicd-app-bank-compliance.yml             # Pipeline for app/bank-compliance (DevSecOps + AKS + SWA)
+├── azure-cicd-app-data-platform.yml               # Pipeline for app/data-platform (Medallion + MLflow + optional DABs)
 ├── azure-cicd-mlops-lora-training.yml             # Pipeline for decoupled LoRA/PEFT Fine-Tuning & Eval
 ├── azure-cicd-ops-drift-detection.yml             # Pipeline for automated daily multi-root drift detection
 ├── azure-cicd-finops-aks-auto-shutdown.yml        # Pipeline for nightly AKS auto-shutdown (FinOps $0.00)
@@ -56,6 +58,7 @@ Each pipeline uses **Azure Resource Manager** authentication via **Workload Iden
 | `shared-services` | `azure-cicd-platform-shared-services.yml` | `platform/shared-services` | `Shared-services` (`859a785c-bd38-402d-b595-1f44f40fb9bf`) |
 | `app-prod` | `azure-cicd-workload-tax-advisor.yml` | `workloads/tax-advisor` | `Apps-prod` (`f4ffefe1-d689-4059-969c-ccc73e2a11d4`) |
 | `app-prod` | `azure-cicd-workload-bank-compliance-aks.yml` | `workloads/bank-compliance-ai-aks` | `Apps-prod` (`f4ffefe1-d689-4059-969c-ccc73e2a11d4`) |
+| `app-prod` | `azure-cicd-workload-data-platform.yml` | `workloads/data-platform` | `Apps-prod` (`f4ffefe1-d689-4059-969c-ccc73e2a11d4`) |
 
 **Remote state backend:** All roots store state in the bootstrap storage account `sthtbootpcin01`. Every pipeline identity needs **Storage Blob Data** access on that account (or container) for `terraform init` / plan / apply.
 

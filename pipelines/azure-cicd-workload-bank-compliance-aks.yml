@@ -6,7 +6,7 @@
 
 name: BankCompliance-AI-IaC-Pipeline-$(Date:yyyyMMdd)$(Rev:.r)
 
-# Disabled â€” GHA owns push/PR triggers. Uncomment to revert to ADO-driven CI.
+# Disabled — GHA owns push/PR triggers. Uncomment to revert to ADO-driven CI.
 trigger: none
 # trigger:
 #   branches:
@@ -16,11 +16,11 @@ trigger: none
 #   paths:
 #     include:
 #       - workloads/bank-compliance-ai-aks/**
-#       - pipelines/azure-cicd-bank-compliance-aks.yml
+#       - pipelines/azure-cicd-workload-bank-compliance-aks.yml
 #     exclude:
 #       - '**/*.md'
 
-# Disabled â€” GHA owns push/PR triggers. Uncomment to revert to ADO-driven PR checks.
+# Disabled — GHA owns push/PR triggers. Uncomment to revert to ADO-driven PR checks.
 pr: none
 # pr:
 #   branches:
@@ -30,7 +30,7 @@ pr: none
 #   paths:
 #     include:
 #       - workloads/bank-compliance-ai-aks/**
-#       - pipelines/azure-cicd-bank-compliance-aks.yml
+#       - pipelines/azure-cicd-workload-bank-compliance-aks.yml
 #     exclude:
 #       - '**/*.md'
 

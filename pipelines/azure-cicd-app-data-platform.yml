@@ -1,0 +1,79 @@
+# ==============================================================================
+# Pipeline Name: Data & Classic MLOps Platform - App CI/CD
+# Description: Unit Tests -> Medallion Pipeline -> Classic MLOps (MLflow + PSI)
+#              -> OIDC Upload to ADLS Gen2 -> Optional DABs Deploy (skips when disabled)
+# Target Subscription: Apps-prod (f4ffefe1-d689-4059-969c-ccc73e2a11d4)
+# ==============================================================================
+
+name: Data-Platform-App-Pipeline-$(Date:yyyyMMdd)$(Rev:.r)
+
+# Disabled — GHA (app-data-platform.yml) owns push/PR triggers. Uncomment to revert to ADO.
+trigger: none
+pr: none
+
+variables:
+  - name: azureServiceConnection
+    value: 'app-prod'
+  - name: storageAccountName
+    value: 'sthtdatppcin01'
+  - name: dataPlatformRg
+    value: 'rg-ht-datp-p-cin-01'
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+- stage: TestAndPublish
+  displayName: 'Test, Train & Publish Medallion Lake'
+  jobs:
+  - job: BuildAndPublish
+    steps:
+    - task: UsePythonVersion@0
+      inputs:
+        versionSpec: '3.12'
+
+    - script: |
+        pip install -r app/data-platform/requirements.txt
+        python -m unittest discover -s app/data-platform -p "test_data_platform.py" -v
+        (cd app/data-platform && python pipeline.py && python train_classic_ml.py)
+      displayName: 'Unit Tests, Medallion Pipeline & Classic MLOps (MLflow + PSI)'
+      env:
+        MLFLOW_TRACKING_URI: 'file:$(System.DefaultWorkingDirectory)/app/data-platform/artifacts/mlruns'
+
+    - task: AzureCLI@2
+      displayName: 'Upload Bronze/Silver/Gold to ADLS Gen2 (RBAC)'
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+          for layer in bronze silver gold; do
+            az storage blob upload-batch \
+              --account-name "$(storageAccountName)" \
+              --destination "$layer" \
+              --source "app/data-platform/artifacts/$layer" \
+              --auth-mode login \
+              --overwrite
+          done
+
+    - task: AzureCLI@2
+      displayName: 'Deploy Databricks Asset Bundle (skips when disabled)'
+      inputs:
+        azureSubscription: $(azureServiceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        workingDirectory: 'workloads/data-platform'
+        inlineScript: |
+          set -euo pipefail
+          DBW_ID="$(az resource list --resource-group "$(dataPlatformRg)" --resource-type Microsoft.Databricks/workspaces --query '[0].id' -o tsv)"
+          if [ -z "${DBW_ID}" ]; then
+            echo "No Databricks workspace found in $(dataPlatformRg) (enable_databricks = false). Skipping DABs deploy."
+            exit 0
+          fi
+          DBW_URL="$(az resource show --ids "${DBW_ID}" --query 'properties.workspaceUrl' -o tsv)"
+          export DATABRICKS_HOST="https://${DBW_URL}"
+          export DATABRICKS_AUTH_TYPE="azure-cli"
+          curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+          databricks bundle validate -t prod
+          databricks bundle deploy -t prod

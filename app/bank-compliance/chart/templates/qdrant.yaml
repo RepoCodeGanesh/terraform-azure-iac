@@ -1,6 +1,6 @@
 {{/*
 BankCompliance AI — Qdrant Vector Database (Hybrid Search & Persistent Semantic Cache)
-Storage: 4Gi Azure Managed CSI Disk (`managed-csi`)
+Storage: 4Gi Azure Managed CSI Disk (`managed-csi-tagged`)
 */}}
 apiVersion: apps/v1
 kind: StatefulSet
