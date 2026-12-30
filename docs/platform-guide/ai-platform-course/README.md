@@ -1,0 +1,73 @@
+# Microsoft-Style Course: Azure AI Platform Engineering (Senior / Staff Edition)
+
+> [!NOTE]
+> **Welcome to the full-depth learning path!** This 8-module course is designed like an official **Microsoft Learn certification path** fused with **ByteByteGo visual pattern learning**.
+>
+> * Need the **5-minute night-before-interview cheat sheet** instead? Open **[15-azure-ai-platform-engineering-visual-guide.md](../15-azure-ai-platform-engineering-visual-guide.md)**.
+> * Want **deep end-to-end mastery** with real code, worked math, hands-on labs, 10 custom infographics, and 100+ explained Q&As? **Start right here.**
+
+---
+
+## 🗺️ Complete Course Map (8 Modules · 100% Exam & Interview Blueprint)
+
+| Module | Weight | Reading Time | Hands-On Lab & Highlights | Visuals | Start |
+| :---: | :---: | :---: | :--- | :---: | :---: |
+| **01** | **15%** | ~35 min | CAF 4-sub topology, Terraform `AzureRM` + `AzAPI` + Bicep, state locking, `moved`, drift · **Lab 1** · **10-Q Quiz** | `ai-01` | [Module 01 →](01-landing-zone-and-iac.md) |
+| **02** | **20%** | ~45 min | OIDC WIF flow, Private Endpoint DNS packet walk, NSG/UDR/FW/WAF, MI/PMK/CMK, **all OWASP LLM Top 10**, RAG RBAC trimming · **Lab 2** · **10-Q Quiz** | `ai-05` + `ai-08` | [Module 02 →](02-identity-networking-and-ai-security.md) |
+| **03** | **15%** | ~35 min | Microsoft Foundry architecture, **worked PTU vs Pay-Go math**, quota & soft-delete purge, real **APIM XML**, LiteLLM YAML · **Lab 3** · **10-Q Quiz** | `ai-06` | [Module 03 →](03-foundry-and-ai-gateway.md) |
+| **04** | **15%** | ~45 min | Functions vs ACA vs AKS vs Hosted Agents, KEDA, AKS triage, Hybrid RRF math, AI Search vs Qdrant, LangGraph, FastMCP, RAG vs LoRA · **Lab 4** · **10-Q Quiz** | `ai-02` + `ai-04` | [Module 04 →](04-compute-and-agentic-rag.md) |
+| **05** | **10%** | ~30 min | CAF naming/tags, **Azure Policy JSON**, Model Approval lifecycle, dual IaC/App CI/CD, Checkov/Trivy/Bandit/Sonar, Blue-Green rollback · **Lab 5** · **10-Q Quiz** | `ai-07` | [Module 05 →](05-governance-and-cicd.md) |
+| **06** | **15%** | ~40 min | Monitor/App Insights/LAW, **8 copy-paste KQL queries**, AI SLOs (TTFT/TPOT), OTel `gen_ai.*` + Langfuse, Golden Sets, Ragas, PyRIT · **Lab 6** · **10-Q Quiz** | `ai-03` | [Module 06 →](06-llmops-evals-and-observability.md) |
+| **07** | **10%** | ~35 min | Monthly token & compute cost model, idle-leak hunt (`₹3,224/mo` case study!), RPM/TPM load testing, DR/RTO/RPO · **Lab 7** · **10-Q Quiz** | `ai-09` | [Module 07 →](07-finops-load-testing-and-reliability.md) |
+| **08** | **Boss** | ~60 min | **Senior vs. Staff Hiring Rubric**, 5-round loop, 30s/90s/3m pitch scripts, **30 deep Q&As**, **3 full System Design Whiteboards**, **6 STAR war stories**, Reverse Qs, Scorecard | `ai-10` | [Module 08 →](08-senior-staff-interview-mastery.md) |
+
+---
+
+## 🎯 Who This Course Is Built For
+
+* **Target Roles:** Senior / Staff / Lead **Azure Cloud & AI Platform Engineer**, **GenAIOps Platform Architect**, **AI Infrastructure Engineer** (India GCCs, BFSI, Healthcare, Product Companies).
+* **Prerequisites:** Working knowledge of Azure subscriptions/VNets, Git, basic Docker/Kubernetes, and reading Terraform/Python/YAML. *(No deep PySpark tuning or DAX required!)*
+* **Every Chapter Uses the Anti-Boring Pattern:**
+  1. **Header Card** — time, weight, learning objectives
+  2. **High-Res Visual Infographic** — see the system *before* reading details
+  3. **Short Visual Units** — tables, callouts, analogies (zero textbook walls)
+  4. **Real Production Code** — HCL, `AzAPI`, Bicep, APIM XML, K8s YAML, KQL, Python
+  5. **“Spot the Production Bug!”** — build real debugging instincts
+  6. **Step-by-Step Hands-On Lab** — FinOps-safe (`$0` / read-only / dry-run aware)
+  7. **10-Question Knowledge Check** — click-to-reveal `<details>` **with full explanations**
+
+---
+
+## 📅 Recommended Study Schedules
+
+### Fast Track (2 Weeks — Active Interview Prep)
+| Day | Chapters | Daily Goal |
+| :---: | :--- | :--- |
+| Days 1–2 | Module 01 + Lab 1 | Master 4-sub CAF + `AzureRM`/`AzAPI` + state locks |
+| Days 3–4 | Module 02 + Lab 2 | Draw Private DNS flow from memory + OWASP Top 10 |
+| Day 5 | Module 03 + Lab 3 | Explain PTU break-even + APIM tier limits + LiteLLM `429` |
+| Days 6–7 | Module 04 + Lab 4 | AKS `Pending`/`CrashLoop` + Hybrid RRF + MCP auth |
+| Day 8 | Module 05 + Lab 5 | Policy JSON + Model Approval + Blue-Green rollback |
+| Days 9–10 | Module 06 + Lab 6 | Practice 8 KQL queries + OTel + Ragas triad |
+| Day 11 | Module 07 + Lab 7 | Memorize your real `₹3,224/mo` FinOps win + load test math |
+| Days 12–14 | Module 08 + `15-...` | Speak all 30 Q&As + sketch all 3 whiteboards out loud! |
+
+### Steady Track (4 Weeks — Deep Mastery)
+* Read **2 modules per week**, actually run every safe CLI/Terraform lab command against your repo, and finish Week 4 doing **mock whiteboards** from Module 08.
+
+---
+
+## ✅ Course Progress Tracker
+
+- [ ] **Module 01:** CAF AI Landing Zone & IaC (`15%`)
+- [ ] **Module 02:** Identity, Zero-Trust Networking & AI Security (`20%`)
+- [ ] **Module 03:** Microsoft Foundry & AI Gateway (`15%`)
+- [ ] **Module 04:** AI Compute & Agentic / RAG Workloads (`15%`)
+- [ ] **Module 05:** Governance & Zero-Secret CI/CD (`10%`)
+- [ ] **Module 06:** LLMOps, Evals & 2-Layer Observability (`15%`)
+- [ ] **Module 07:** FinOps, Load Testing & Reliability (`10%`)
+- [ ] **Module 08:** Senior & Staff Interview Mastery (`Boss Level`)
+
+---
+
+**Ready?** Jump straight into **[Module 01 — CAF AI Landing Zone & IaC →](01-landing-zone-and-iac.md)**

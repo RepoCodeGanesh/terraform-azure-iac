@@ -1,9 +1,11 @@
 # Azure AI Platform Engineer — The Complete Visual Playbook (7 Modules · 100%)
 
 > [!NOTE]
-> **Built like a Microsoft Certified "AI-400" × ByteByteGo visual handbook** for **Senior Azure Cloud & AI Platform Engineers** (2026–2027 edition).
+> **Quick-Read Edition (5-Minute Night-Before-Interview Cheat Sheet)!**
 >
-> Every module follows the same **anti-boring 5-part card**: **Visual Graphic / Table → Real-World Analogy → Live Repo Hook → Trade-Off + 20-Sec Spoken Answer → Click-to-Reveal Quiz / War Story**.
+> Want the **full MS-Learn-depth 8-module course** (real Terraform/`AzAPI`/APIM XML/KQL code, 10 infographics, 7 hands-on labs, 70 explained quiz Qs, **3 full whiteboards**, and **30 deep Senior/Staff interview Q&As**)? Open **[ai-platform-course/README.md](ai-platform-course/README.md)**!
+>
+> Every module below follows the same **anti-boring 5-part card**: **Visual Graphic / Table → Real-World Analogy → Live Repo Hook → Trade-Off + 20-Sec Spoken Answer → Click-to-Reveal Quiz / War Story**.
 
 ---
 
