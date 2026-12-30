@@ -1,5 +1,8 @@
 # Microsoft-Style Course: Azure AI Platform Engineering (Senior / Staff Edition)
 
+> [!TIP]
+> **🚀 Open the Interactive Portal (Zero Server!):** Double-click **[portal.html](portal.html)** in Chrome / Edge for the full **Microsoft Learn × Udemy experience** — sidebar module navigation, progress bar, **1-click code copy**, **zoomable infographics**, **live quiz scoring**, **Flashcard Shuffle**, **Search (`Ctrl+K`)**, **Light/Dark mode**, and clickable **Module 08 Interview Readiness Scorecard**! *(Edit any `.md` chapter and rerun `build_portal.ps1` to rebuild.)*
+
 > [!NOTE]
 > **Why this course exists:** Microsoft Learn splits Azure AI Platform Engineering across 5+ separate certifications (`AZ-104`, `AZ-400`, `AI-102`, `AI-300`, `AI-500`) — there is **no single official end-to-end "Azure AI Platform Engineer" course**. This 8-module handbook fills that gap from first principles using the **Microsoft Learn teaching pattern** (**What Is It? → Types of It → When to Use Which? → How It Works → Real Code → Lab → Explained Quiz**) fused with **10 ByteByteGo-style visual infographics**.
 >
