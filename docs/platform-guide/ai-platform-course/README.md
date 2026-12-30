@@ -26,6 +26,7 @@
 | **07** | **10%** | ~35 min | Monthly token & compute cost model, idle-leak hunt (`₹3,224/mo` case study!), RPM/TPM load testing, DR/RTO/RPO · **Lab 7** · **10-Q Quiz** | `ai-09` | [Module 07 →](07-finops-load-testing-and-reliability.md) |
 | **08** | **Boss** | ~60 min | **Senior vs. Staff Hiring Rubric**, 5-round loop, 30s/90s/3m + **5/15/30-min project pitch**, **31 deep Q&As** (incl. Azure ML vs Foundry!), **3 full Whiteboards**, **6 STAR war stories**, Reverse Qs, Scorecard | `ai-10` | [Module 08 →](08-senior-staff-interview-mastery.md) |
 | **R** | **Index** | ~15 min | **Resume Skills Master Index:** every single skill on your resume mapped to **1-line meaning + repo hook + priority (`Core`/`Supporting`/`Boundary`) + Official Doc link** | Table | [Resume Hub →](09-resume-skills-master-index.md) |
+| **P** | **Bonus** | ~35 min | **2026–2027 Trends + Core Platform Day-2 Ops:** **Terraform, Bicep, Helm 3, AKS** + **26 Security, Monitoring, Cost & GCC Curveball Q&As** | Tables | [Core Ops →](10-core-platform-interview-bonus.md) |
 
 ---
 

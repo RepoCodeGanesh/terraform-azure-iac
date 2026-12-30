@@ -21,6 +21,7 @@ $modules = @(
   @{ id = "m07"; title = "FinOps, Load Test & DR";       short = "07"; badge = "10%";   time = "40m"; group = "AI Platform Course"; file = (Join-Path $courseDir "07-finops-load-testing-and-reliability.md");     imgPrefix = "" },
   @{ id = "m08"; title = "Senior / Staff Interview";     short = "08"; badge = "Boss";  time = "60m"; group = "AI Platform Course"; file = (Join-Path $courseDir "08-senior-staff-interview-mastery.md");          imgPrefix = "" },
   @{ id = "res"; title = "Resume Skills & Docs Hub";     short = "R";  badge = "Index"; time = "15m"; group = "Bonus Guides";       file = (Join-Path $courseDir "09-resume-skills-master-index.md");             imgPrefix = "" },
+  @{ id = "plt"; title = "TF, Bicep, Helm & AKS Ops";    short = "P";  badge = "Bonus"; time = "35m"; group = "Bonus Guides";       file = (Join-Path $courseDir "10-core-platform-interview-bonus.md");          imgPrefix = "" },
   @{ id = "c15"; title = "5-Min Quick Cheat Sheet";      short = "Q";  badge = "Bonus"; time = "10m"; group = "Bonus Guides";       file = (Join-Path $guideDir  "15-azure-ai-platform-engineering-visual-guide.md"); imgPrefix = "../" },
   @{ id = "dbx"; title = "Databricks Platform Architect"; short = "D"; badge = "Bonus"; time = "35m"; group = "Bonus Guides";       file = (Join-Path $guideDir  "14-azure-databricks-platform-architect-guide.md");   imgPrefix = "../" }
 )
