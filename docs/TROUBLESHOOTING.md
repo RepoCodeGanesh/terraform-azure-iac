@@ -586,3 +586,14 @@
   3. Trigger the declarative **GitHub Actions** workflow (`Workload - Data Platform IaC` using `app-prod` Service Principal OIDC WIF, which does not require interactive user MFA) to execute the locked Terraform destroy of `dbw-ht-datp-p-cin-01`.
 
 
+### 87. Governance `Terraform Apply` Drift on Unmanaged `Subscription 1` Under `mg-ht-platform` (+ Torn-Down `app-bank-compliance.yml` Trigger)
+* **Symptom:** Commit `542f456` triggered two failures on `develop`:
+  1. `Platform - Governance & Policy-as-Code` (run `52757065098`): Checkov and `Terraform Plan` passed, `governance/prod.tfstate` refreshed, yet `Terraform Apply` exited with code 1.
+  2. `App - BankCompliance AI CI/CD` (run `52757065178`): failed on `Deploy to Azure Static Web App` (empty `bankc-swa-deployment-token`) and `Set AKS Context` (`az` exit code 3).
+* **Root Cause:**
+  1. `Subscription 1` (`96d4caf8-415b-4b2c-bdb1-b2d53b64a727`, `PayAsYouGo_2014-09-01`, `Enabled`) sits inside `mg-ht-platform` but was missing from `azurerm_management_group.platform.subscription_ids` in `platform/governance/main.tf`. Terraform planned `0 to add, 1 to change, 0 to destroy` (detaching `Subscription 1`), and `bootstrap` SP (`f3a1b19b-11b8-4e13-8499-7f83ea39547a`) has no RBAC on `Subscription 1` (only `alphaganesh101_outlook.com#EXT#` holds `Owner`).
+  2. Editing a comment in `app/bank-compliance/chart/templates/qdrant.yaml` triggered `app-bank-compliance.yml`, while BankCompliance infra (`rg-ht-bankc-p-cin-01`, AKS, SWA, APIM API) is already destroyed (`workloads/bank-compliance-ai-aks/prod.tfstate` is 457 bytes / empty).
+* **Resolution:**
+  1. Added `96d4caf8-415b-4b2c-bdb1-b2d53b64a727` (`Subscription 1`) to `azurerm_management_group.platform.subscription_ids` in `platform/governance/main.tf` so Terraform matches live Azure state (`No changes.`) without detaching `Subscription 1`.
+  2. Verified `Apps-prod` has **0** BankCompliance resources, **0** `bankc` Key Vault secrets, **0** `bankc` APIM APIs, and **0** NAT Gateways / Public IPs / ACRs / AKS clusters / LBs / managed disks. Avoid editing `app/bank-compliance/**` while infra is destroyed (or guard the workflow with a preflight RG check).
+  3. Verified `rg-ht-datp-p-cin-01-dbw-managed` retains only `dbstorageekg74g34fvtva` (`Standard_ZRS`, ~0 bytes used) and `unity-catalog-access-connector` (no NAT GW or Public IP), and `rg-ht-datp-p-cin-01` uses ~96 KB ADLS Gen2 + weekly 4 KB ADF trigger (~`< INR 2/mo` idle).

@@ -13,7 +13,8 @@ resource "azurerm_management_group" "platform" {
   subscription_ids = [
     "7689ad81-71ba-481b-a17c-e1b6be61bab1", # bootstrap
     "3eb8cc01-50c6-473e-8d5f-f8d532ae1f5b", # Hub-prod
-    "859a785c-bd38-402d-b595-1f44f40fb9bf"  # Shared-services
+    "859a785c-bd38-402d-b595-1f44f40fb9bf", # Shared-services
+    "96d4caf8-415b-4b2c-bdb1-b2d53b64a727"  # Subscription 1 (existing child; bootstrap SP has no RBAC to detach)
   ]
 }
 
