@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Azure AI &amp; Databricks Platform Engineering â€” Interactive Course Portal</title>
+  <title>Azure AI &amp; Databricks Platform Engineering — Interactive Course Portal</title>
   <style>
     :root {
       --bg: #f6f8fb;
@@ -475,21 +475,21 @@
 
   <header class="topbar">
     <div class="topbar-left">
-      <button class="btn btn-ghost" id="btn-sidebar" title="Toggle Sidebar">â˜°</button>
+      <button class="btn btn-ghost" id="btn-sidebar" title="Toggle Sidebar">☰</button>
       <div class="brand">
         <span class="brand-icon">AI</span>
-        <span>Azure AI Platform Course <span class="brand-sub" style="color:var(--text-soft);font-weight:500;">Â· MS-Style Portal</span></span>
+        <span>Azure AI Platform Course <span class="brand-sub" style="color:var(--text-soft);font-weight:500;">· MS-Style Portal</span></span>
       </div>
     </div>
     <div class="topbar-right">
       <button class="btn search-trigger" id="btn-search" title="Search all modules (Ctrl+K)">
-        <span>ðŸ” <span class="search-label">Search courseâ€¦</span></span>
+        <span>🔍 <span class="search-label">Search course…</span></span>
         <span class="kbd">Ctrl+K</span>
       </button>
-      <button class="btn" id="btn-flash" title="Shuffle flashcards">ðŸ”€ Flashcards</button>
+      <button class="btn" id="btn-flash" title="Shuffle flashcards">🔀 Flashcards</button>
       <button class="btn btn-ghost" id="btn-font-dec" title="Smaller text">A-</button>
       <button class="btn btn-ghost" id="btn-font-inc" title="Larger text">A+</button>
-      <button class="btn" id="btn-theme" title="Toggle Light/Dark mode">ðŸŒ™</button>
+      <button class="btn" id="btn-theme" title="Toggle Light/Dark mode">🌙</button>
     </div>
   </header>
 
@@ -525,11 +525,11 @@
   <div class="modal-backdrop" id="search-modal">
     <div class="modal">
       <div class="modal-head">
-        <span>ðŸ” Search Across All 11 Modules &amp; Q&amp;As</span>
-        <button class="btn btn-ghost" onclick="closeModal('search-modal')">âœ•</button>
+        <span>🔍 Search Across All 13 Tabs &amp; Q&amp;As</span>
+        <button class="btn btn-ghost" onclick="closeModal('search-modal')">✕</button>
       </div>
       <div class="modal-body">
-        <input class="search-input" id="search-input" placeholder="Try: Private DNS, PTU, OWASP, KQL, RRF, NAT Gateway, CMKâ€¦" />
+        <input class="search-input" id="search-input" placeholder="Try: Private DNS, PTU, OWASP, KQL, RRF, NAT Gateway, CMK…" />
         <div id="search-results"></div>
       </div>
     </div>
@@ -544,14 +544,14 @@
   <div class="modal-backdrop" id="flash-modal">
     <div class="modal">
       <div class="modal-head">
-        <span id="flash-title">ðŸ”€ Flashcard Drill</span>
+        <span id="flash-title">🔀 Flashcard Drill</span>
         <div style="display:flex;gap:6px;align-items:center;">
           <select id="flash-scope" class="btn" style="padding:4px 8px;">
             <option value="current">Current Module</option>
-            <option value="all">All Modules (100+ Q&amp;As)</option>
+            <option value="all">All Tabs (150+ Q&amp;As)</option>
             <option value="review">Needs Review Only</option>
           </select>
-          <button class="btn btn-ghost" onclick="closeModal('flash-modal')">âœ•</button>
+          <button class="btn btn-ghost" onclick="closeModal('flash-modal')">✕</button>
         </div>
       </div>
       <div class="modal-body">
@@ -563,12 +563,12 @@
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;flex-wrap:wrap;gap:8px;">
           <button class="btn btn-primary" id="flash-reveal">Show Answer</button>
           <div style="display:flex;gap:6px;">
-            <button class="btn" id="flash-mark-ok">âœ… Nailed It</button>
-            <button class="btn" id="flash-mark-rev">ðŸ” Review</button>
+            <button class="btn" id="flash-mark-ok">✅ Nailed It</button>
+            <button class="btn" id="flash-mark-rev">🔁 Review</button>
           </div>
           <div style="display:flex;gap:6px;">
-            <button class="btn" id="flash-prev">â† Prev</button>
-            <button class="btn" id="flash-next">Next â†’</button>
+            <button class="btn" id="flash-prev">← Prev</button>
+            <button class="btn" id="flash-next">Next →</button>
           </div>
         </div>
       </div>
@@ -624,12 +624,12 @@
       });
       // Images
       out = out.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) => {
-        return `<figure class="img-wrap" onclick="openLightbox('${src.replace(/'/g, "\\'")}','${esc(alt).replace(/'/g, "\\'")}')"><img src="${src}" alt="${esc(alt)}" loading="lazy" /><figcaption class="img-cap"><span>${esc(alt)}</span><span>ðŸ” Click to zoom</span></figcaption></figure>`;
+        return `<figure class="img-wrap" onclick="openLightbox('${src.replace(/'/g, "\\'")}','${esc(alt).replace(/'/g, "\\'")}')"><img src="${src}" alt="${esc(alt)}" loading="lazy" /><figcaption class="img-cap"><span>${esc(alt)}</span><span>🔍 Click to zoom</span></figcaption></figure>`;
       });
       // Links
       out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
         if (/^https?:\/\//i.test(href)) {
-          return `<a href="${href}" target="_blank" rel="noopener">${label} â†—</a>`;
+          return `<a href="${href}" target="_blank" rel="noopener">${label} ↗</a>`;
         }
         return `<a href="${href}" class="md-internal">${label}</a>`;
       });
@@ -644,9 +644,9 @@
     function formatMath(tex) {
       return esc(tex)
         .replace(/\\text\{([^}]+)\}/g, '$1')
-        .replace(/\\sum_\{([^}]+)\}/g, 'âˆ‘ ($1) ')
+        .replace(/\\sum_\{([^}]+)\}/g, '∑ ($1) ')
         .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1) / ($2)')
-        .replace(/\\in/g, 'âˆˆ').replace(/\\\{/g, '{').replace(/\\\}/g, '}')
+        .replace(/\\in/g, '∈').replace(/\\\{/g, '{').replace(/\\\}/g, '}')
         .replace(/\\quad/g, '   ').replace(/\\_/g, '_');
     }
 
@@ -677,14 +677,14 @@
         const cleanSum = sum.replace(/^\s*<b>|\s*<\/b>\s*$/g, '').trim();
         const plainQ = cleanSum.replace(/<[^>]+>/g, '').trim();
         const status = state.quiz[key] || '';
-        const statusLabel = status === 'ok' ? 'âœ… Nailed It' : (status === 'review' ? 'ðŸ” Review' : 'Tap to reveal');
+        const statusLabel = status === 'ok' ? '✅ Nailed It' : (status === 'review' ? '🔁 Review' : 'Tap to reveal');
         blocks.push(
           `<div class="quiz-card ${status ? 'state-' + status : ''}" data-qkey="${key}" data-qidx="${idx}" data-mod="${modId}">` +
           `<button class="quiz-q" onclick="toggleQuiz(this)"><span>${parseInline(cleanSum)}</span><span class="quiz-badge">${statusLabel}</span></button>` +
           `<div class="quiz-a">${ans.trim().replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')}` +
           `<div class="quiz-actions">` +
-          `<button class="btn" onclick="markQuiz('${key}','ok',this)">âœ… Nailed It</button>` +
-          `<button class="btn" onclick="markQuiz('${key}','review',this)">ðŸ” Needs Review</button>` +
+          `<button class="btn" onclick="markQuiz('${key}','ok',this)">✅ Nailed It</button>` +
+          `<button class="btn" onclick="markQuiz('${key}','review',this)">🔁 Needs Review</button>` +
           `</div></div></div>`
         );
         return `\n@@BLOCK_${blocks.length - 1}@@\n`;
@@ -711,7 +711,7 @@
               `<button class="btn" onclick="setQuizFilter('all')">All</button>` +
               `<button class="btn" onclick="setQuizFilter('unanswered')">Unanswered</button>` +
               `<button class="btn" onclick="setQuizFilter('review')">Needs Review</button>` +
-              `<button class="btn btn-primary" onclick="openFlashcards('current')">ðŸ”€ Drill Mode</button>` +
+              `<button class="btn btn-primary" onclick="openFlashcards('current')">🔀 Drill Mode</button>` +
               `</div></div>`);
             quizToolbarInserted = true;
           }
@@ -749,14 +749,14 @@
           const cm = first.match(/^\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]\s*$/i);
           if (cm) {
             const type = cm[1].toLowerCase();
-            const icons = { note: 'â„¹ï¸ Note', tip: 'ðŸ’¡ Tip', warning: 'âš ï¸ Warning', important: 'ðŸ“Œ Important', caution: 'ðŸ›‘ Caution' };
+            const icons = { note: 'ℹ️ Note', tip: '💡 Tip', warning: '⚠️ Warning', important: '📌 Important', caution: '🛑 Caution' };
             const inner = qLines.slice(1).join('\n');
             // Render inner nested blocks (like <details> inside warning boxes!)
             const innerHtml = inner.split('\n').map(l => {
               const ibm = l.trim().match(/^@@BLOCK_(\d+)@@$/);
               if (ibm) return blocks[+ibm[1]];
               if (l.trim() === '') return '';
-              if (/^[-*]\s+/.test(l)) return `<p style="margin:4px 0;">â€¢ ${parseInline(l.replace(/^[-*]\s+/, ''))}</p>`;
+              if (/^[-*]\s+/.test(l)) return `<p style="margin:4px 0;">• ${parseInline(l.replace(/^[-*]\s+/, ''))}</p>`;
               return `<p>${parseInline(l)}</p>`;
             }).join('');
             out.push(`<div class="callout ${type}"><div class="callout-title">${icons[type]}</div>${innerHtml}</div>`);
@@ -779,7 +779,7 @@
           const isScorecard = modId === 'm08' && headers.some(h => /self-score/i.test(h));
           let tHtml = '';
           if (isScorecard) {
-            tHtml += `<div class="readiness-banner"><span>ðŸŽ¯ Live Interview Readiness Score</span><span class="readiness-pct" id="readiness-pct">0%</span></div>`;
+            tHtml += `<div class="readiness-banner"><span>🎯 Live Interview Readiness Score</span><span class="readiness-pct" id="readiness-pct">0%</span></div>`;
           }
           tHtml += '<div class="table-wrap"><table><thead><tr>' +
             headers.map(h => `<th>${parseInline(h)}</th>`).join('') + '</tr></thead><tbody>';
@@ -884,7 +884,7 @@
           const q = getModQuizCounts(m.id);
           const badgeCls = m.badge === 'Boss' ? 'pill-boss' : 'pill-weight';
           html += `<button class="nav-item ${active} ${done}" onclick="openModule('${m.id}')">` +
-            `<span class="nav-num">${done ? 'âœ“' : m.short}</span>` +
+            `<span class="nav-num">${done ? '✓' : m.short}</span>` +
             `<span class="nav-body"><div class="nav-title">${m.title}</div>` +
             `<div class="nav-sub"><span class="pill ${badgeCls}">${m.badge}</span><span>${m.time}</span>` +
             (q.total > 0 ? `<span class="pill ${q.ok > 0 ? 'pill-score' : ''}">${q.ok}/${q.total} Q</span>` : '') +
@@ -914,9 +914,9 @@
       document.getElementById('mod-meta').innerHTML =
         `<span class="mod-chip">${m.group}</span>` +
         `<span class="mod-chip">${m.badge}</span>` +
-        `<span class="mod-chip time">â± ${m.time} read</span>` +
-        (q.total ? `<span class="mod-chip time">â“ ${q.total} interactive Q&amp;As</span>` : '') +
-        (isDone ? `<span class="mod-chip done-chip">âœ“ Completed</span>` : '');
+        `<span class="mod-chip time">⏱ ${m.time} read</span>` +
+        (q.total ? `<span class="mod-chip time">❓ ${q.total} interactive Q&amp;As</span>` : '') +
+        (isDone ? `<span class="mod-chip done-chip">✓ Completed</span>` : '');
 
       // Body
       const contentEl = document.getElementById('content');
@@ -938,7 +938,7 @@
       let tocHtml = '<div class="toc-title">On This Page</div>';
       heads.forEach(h => {
         const cls = h.tagName === 'H3' ? 'toc-h3' : '';
-        tocHtml += `<a href="#${h.id}" class="${cls}">${h.textContent.replace(/[^\w\s&â€”\-().\/+]/g, '').trim()}</a>`;
+        tocHtml += `<a href="#${h.id}" class="${cls}">${h.textContent.replace(/[^\w\s&—\-().\/+]/g, '').trim()}</a>`;
       });
       tocEl.innerHTML = heads.length ? tocHtml : '';
 
@@ -950,9 +950,9 @@
       const prev = MODULES[idx - 1];
       const next = MODULES[idx + 1];
       document.getElementById('lesson-footer').innerHTML =
-        `<div>${prev ? `<button class="btn" onclick="openModule('${prev.id}')">â† ${prev.title}</button>` : ''}</div>` +
-        `<button class="btn ${isDone ? 'btn-success' : 'btn-primary'}" onclick="toggleComplete('${m.id}')">${isDone ? 'âœ“ Completed (Undo)' : 'Mark Module Complete âœ“'}</button>` +
-        `<div>${next ? `<button class="btn" onclick="openModule('${next.id}')">${next.title} â†’</button>` : ''}</div>`;
+        `<div>${prev ? `<button class="btn" onclick="openModule('${prev.id}')">← ${prev.title}</button>` : ''}</div>` +
+        `<button class="btn ${isDone ? 'btn-success' : 'btn-primary'}" onclick="toggleComplete('${m.id}')">${isDone ? '✓ Completed (Undo)' : 'Mark Module Complete ✓'}</button>` +
+        `<div>${next ? `<button class="btn" onclick="openModule('${next.id}')">${next.title} →</button>` : ''}</div>`;
 
       renderSidebar();
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -977,7 +977,7 @@
       const card = btn.closest('.quiz-card');
       card.classList.remove('state-ok', 'state-review');
       card.classList.add('state-' + status);
-      card.querySelector('.quiz-badge').textContent = status === 'ok' ? 'âœ… Nailed It' : 'ðŸ” Review';
+      card.querySelector('.quiz-badge').textContent = status === 'ok' ? '✅ Nailed It' : '🔁 Review';
       updateQuizStats(card.dataset.mod);
       renderSidebar();
       applyQuizFilter();
@@ -987,7 +987,7 @@
       const el = document.getElementById('quiz-stats-' + modId);
       if (!el) return;
       const q = getModQuizCounts(modId);
-      el.textContent = `Quiz Score: ${q.ok}/${q.total} nailed Â· ${q.rev} needs review`;
+      el.textContent = `Quiz Score: ${q.ok}/${q.total} nailed · ${q.rev} needs review`;
     }
 
     function setQuizFilter(f) { quizFilter = f; applyQuizFilter(); }
@@ -1024,7 +1024,7 @@
     function copyCode(btn) {
       const code = btn.closest('.code-card').querySelector('code').textContent;
       navigator.clipboard.writeText(code).then(() => {
-        btn.textContent = 'Copied âœ“';
+        btn.textContent = 'Copied ✓';
         setTimeout(() => btn.textContent = 'Copy', 1400);
       }).catch(() => { btn.textContent = 'Select & Ctrl+C'; });
     }
@@ -1048,7 +1048,7 @@
       const res = document.getElementById('search-results');
       q = (q || '').trim().toLowerCase();
       if (q.length < 2) {
-        res.innerHTML = '<div style="color:var(--text-soft);font-size:13px;padding:8px;">Type at least 2 characters to search across all 11 modules &amp; 100+ Q&amp;Asâ€¦</div>';
+        res.innerHTML = '<div style="color:var(--text-soft);font-size:13px;padding:8px;">Type at least 2 characters to search across all 13 tabs &amp; 150+ Q&amp;As…</div>';
         return;
       }
       const hits = [];
@@ -1099,12 +1099,12 @@
       fa.classList.remove('show');
       if (!flashDeck.length) {
         meta.textContent = '0 cards';
-        fq.textContent = 'No questions in this filter yet â€” try "All Modules"!';
+        fq.textContent = 'No questions in this filter yet — try "All Modules"!';
         fa.innerHTML = '';
         return;
       }
       const card = flashDeck[flashIdx];
-      meta.textContent = `Card ${flashIdx + 1} / ${flashDeck.length} Â· ${card.modTitle}`;
+      meta.textContent = `Card ${flashIdx + 1} / ${flashDeck.length} · ${card.modTitle}`;
       fq.innerHTML = parseInline(card.q);
       fa.innerHTML = card.a.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     }
@@ -1113,7 +1113,7 @@
     function applyTheme() {
       document.documentElement.setAttribute('data-theme', state.theme);
       document.documentElement.style.setProperty('--content-size', state.fontSize + 'px');
-      document.getElementById('btn-theme').textContent = state.theme === 'dark' ? 'â˜€ï¸' : 'ðŸŒ™';
+      document.getElementById('btn-theme').textContent = state.theme === 'dark' ? '☀️' : '🌙';
     }
 
     document.getElementById('btn-theme').onclick = () => {
