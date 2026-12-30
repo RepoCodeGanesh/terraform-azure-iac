@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Build Script: Azure AI & Databricks Platform Interactive Course Portal
 # Output: docs/platform-guide/ai-platform-course/portal.html (zero server!)
 # Usage:  powershell -ExecutionPolicy Bypass -File build_portal.ps1
