@@ -43,7 +43,7 @@ Monthly LLM Cost = Requests/mo × (1 - CacheHitRate)
 | Sneaky Resource | Why It Billed Idle | Real Cost | Fix |
 | :--- | :--- | :---: | :--- |
 | `ml-ai300-worspace` (`P10 LRS Disk`) | 128 GiB Premium SSD bills even when compute stopped | **₹1,680.99** | Delete compute **with OS disk** / delete unused RG |
-| Databricks `nat-gateway` + `nat-gw-public-ip` | Default NPIP creates NAT GW 24×7 (**data = `₹0.06`!**) | **₹1,109.32** | Declarative `enable_databricks = false` in TF |
+| Databricks `nat-gateway` + `nat-gw-public-ip` | On **Managed VNet (default) + SCC (`no_public_ip = true`)**, Azure Databricks auto-provisions a billable NAT GW 24×7 (**data = `₹0.06`!**). *(VNet-injected workspaces use whatever egress you configure.)* | **₹1,109.32** | Declarative `enable_databricks = false` in TF |
 | `ml-ai300` Basic ACR | Fixed daily registry fee auto-created by Azure ML | **₹434.05** | Delete unused ACR / RG |
 | AKS `kubernetes` Standard LB | Fixed LB rule fee even while AKS is stopped | **₹115.12** | Expected if AKS retained |
 | **Total Avoidable Waste Found** | — | **₹3,224.36 (92.3%!)** | **`₹3,493.04 → ~₹268/mo`!** |
@@ -110,6 +110,15 @@ az disk list --subscription "f4ffefe1-d689-4059-969c-ccc73e2a11d4" --query "[?ma
 az network nat gateway list --subscription "f4ffefe1-d689-4059-969c-ccc73e2a11d4" --query "[].{name:name,rg:resourceGroup}" -o table
 ```
 
+### Part B — Practical Build Deliverable (Hands-On)
+* **Deliverable:** Create a 1-page **`cost-model.md`** comparing your actual `Apps-prod` Cost Analysis invoice (by resource & meter!) against a projected 100k-queries/month production estimate (with and without model routing + semantic caching), plus execute 1 **cold-cache vs. warm-cache** concurrency benchmark.
+* **Acceptance Criteria:** Document shows fixed/idle vs variable/token costs separately, flags every resource still billing when stopped, and documents concrete RTO/RPO targets for your workload.
+* **Estimated Cost & Cleanup:** `$0.00` (read-only Azure Cost Analysis + local benchmark).
+
+### Official Microsoft Learn References
+* [Azure Databricks Secure Cluster Connectivity (SCC / NPIP)](https://learn.microsoft.com/en-us/azure/databricks/security/secure-cluster-connectivity)
+* [Azure Well-Architected Framework — Cost Optimization & Reliability](https://learn.microsoft.com/en-us/azure/well-architected/)
+
 ---
 
 ## 7.6 Knowledge Check (10 Questions)
@@ -118,7 +127,7 @@ az network nat gateway list --subscription "f4ffefe1-d689-4059-969c-ccc73e2a11d4
 <b>Answer:</b> <b>Fixed / Idle Infra</b> (NAT GW, P10 disks, ACR, LB), <b>Variable / Token</b> (Pay-Go LLM tokens, serverless calls), and <b>Reserved / Committed</b> (PTU, Reserved Instances).
 </details>
 <details><summary><b>Q2. Why did `Apps-prod` still bill ₹1,109/mo for Databricks with zero clusters running?</b></summary>
-<b>Answer:</b> Default No Public IP (NPIP) deploys a managed <b>Standard NAT Gateway + Static Public IP</b> that charges a fixed hourly fee 24×7 regardless of traffic (`₹0.06` data processed!).
+<b>Answer:</b> On a <b>Managed VNet (default)</b> workspace with Secure Cluster Connectivity (<code>no_public_ip = true</code>), Azure Databricks automatically provisions a managed <b>Standard NAT Gateway + Static Public IP</b> billed hourly 24×7 regardless of traffic (<code>₹0.06</code> data processed!). <i>(On VNet-injected workspaces, egress cost depends on the NAT GW, Azure Firewall, or NVA you attach.)</i>
 </details>
 <details><summary><b>Q3. What 2 AI FinOps levers cut variable LLM bills fastest without hurting quality?</b></summary>
 <b>Answer:</b> <b>Model-tier routing</b> (simple Qs → `nano`/`mini`) and <b>L1/L2 semantic caching</b> (`$0.00` repeat hits).

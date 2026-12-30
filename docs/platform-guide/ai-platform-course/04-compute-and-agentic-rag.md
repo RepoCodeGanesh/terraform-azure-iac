@@ -149,6 +149,15 @@ Get-ChildItem app\bank-compliance\k8s -Recurse -Filter "*.yaml" | Select-Object 
 Select-String -Path "app\bank-compliance\**\*.py","app\bank-compliance\**\*.yaml" -Pattern "least-busy|semantic_cache|recursion_limit" -ErrorAction SilentlyContinue
 ```
 
+### Part B — Practical Build Deliverable (Hands-On)
+* **Deliverable:** Build and run the BankCompliance FastAPI container **locally with Docker**, call `/healthz` + 1 sample RAG query (mock or live key), and verify Hybrid RRF ranking returns the exact clause code (`Section` / `RBI circular`) ahead of a purely semantic distraction chunk.
+* **Acceptance Criteria:** Container runs with non-root user & low memory, `/healthz` returns `200`, and repeating the query hits the semantic cache (`cached: true`) while emitting a non-null `trace_id`.
+* **Estimated Cost & Cleanup:** `$0.00` locally (`docker rm -f` when done). If testing on AKS (`Standard_D4als_v6`, `~$0.104/hr`), run `az aks stop` immediately after verification!
+
+### Official Microsoft Learn References
+* [Azure Kubernetes Service (AKS) Workload Identity](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview)
+* [Hybrid Search & Reciprocal Rank Fusion in Azure AI Search](https://learn.microsoft.com/en-us/azure/search/hybrid-search-ranking)
+
 ---
 
 ## 4.7 Knowledge Check (10 Questions)

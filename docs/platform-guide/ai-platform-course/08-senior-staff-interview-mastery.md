@@ -46,6 +46,13 @@ Interviewers don't grade you on memorizing flags — they grade **altitude, trad
 ### 3-Minute Staff Framing Add-On (If Targeting Lead / Staff!)
 > Emphasize **multiplier impact**: reusable org-wide Golden Path templates (`RepoCodeGanesh/.github`), Policy-as-Code instead of manual ticket reviews, Model Approval frameworks, cost-per-query unit economics, and mentoring engineers via PR standards and runbooks.
 
+### How to Explain ONE Real Project (`BankCompliance AI` / `TaxBot`) in 5, 15, or 30 Minutes
+| Time Window | What to Cover (Stay Strictly at That Altitude!) |
+| :--- | :--- |
+| **5 Minutes** *(Screen / HM)* | Problem → 1-line architecture (4-sub CAF + APIM + LangGraph + Hybrid Qdrant + LiteLLM + Langfuse) → 2 real metrics (`30%+` waste cut / `₹3,493 → ₹268/mo` idle catch, `0` static keys) |
+| **15 Minutes** *(Technical Round)* | Add: OIDC WIF flow, Private DNS lookup, why Qdrant Hybrid RRF + L1/L2 cache, APIM `Consumption_0` vs `Basic v2+` trade-off, Ragas `--max-cost 0.05` CI gate, **1 war story** (`B2ms → D4als_v6` or OTel silent failover cascade) |
+| **30 Minutes** *(Staff / System Design)* | Deep whiteboard: full threat model (OWASP LLM Top 10, RBAC trimming, DPDP masking), PTU vs Pay-Go spillover math, multi-region DR/RTO/RPO, multi-team chargeback, what you'd change for 10× traffic! |
+
 ---
 
 ## 8.4 Deep Technical Q&A Bank (30 Senior & Staff Questions!)
@@ -328,9 +335,18 @@ Every card gives: **What They're Testing → Strong Senior Answer → Staff Bonu
 <details><summary><b>30. How do you handle cost chargeback accurately when 15 teams share 1 APIM + 1 Foundry resource?</b></summary>
 <ul>
 <li><b>Testing:</b> Multi-tenant FinOps architecture.</li>
-<li><b>Strong Senior:</b> Give each team its own **APIM Product / Subscription Key** (or Entra app identity), tag mandatory `CostCenter` headers, emit per-tenant `prompt_tokens` / `completion_tokens` metrics to Log Analytics / Langfuse (`llm-emit-token-metric` on `Basic v2+`), and build a monthly showback dashboard splitting shared platform overhead proportionally.</li>
-<li><b>Staff Bonus:</b> Pair showback with **per-team soft/hard token budgets** so teams self-optimize prompts before hitting hard limits!</li>
+<li><b>Strong Senior:</b> Give each team its own <b>APIM Product / Subscription Key</b> (or Entra app identity), tag mandatory <code>CostCenter</code> headers, emit per-tenant <code>prompt_tokens</code> / <code>completion_tokens</code> metrics to Log Analytics / Langfuse (<code>llm-emit-token-metric</code> on <code>Basic v2+</code>), and build a monthly showback dashboard splitting shared platform overhead proportionally.</li>
+<li><b>Staff Bonus:</b> Pair showback with <b>per-team soft/hard token budgets</b> so teams self-optimize prompts before hitting hard limits!</li>
 <li><b>Red Flag:</b> Dividing the total Azure bill equally by 15 regardless of usage.</li>
+</ul>
+</details>
+
+<details><summary><b>31. When would you choose Azure Machine Learning (Azure ML) over Microsoft Foundry?</b></summary>
+<ul>
+<li><b>Testing:</b> Knowing where classic MLOps ends and GenAIOps begins (AI-300 boundary!).</li>
+<li><b>Strong Senior:</b> Choose <b>Azure ML</b> when you build, train, tune, and deploy <b>custom or classic ML models</b> (tabular <code>scikit-learn</code>/XGBoost/PyTorch, managed training compute clusters, feature stores, batch pipelines, MLflow model registries, and custom managed online endpoints). Choose <b>Microsoft Foundry</b> for <b>GenAI &amp; LLM platforms</b> (foundation model catalog, Pay-Go/PTU deployments, Prompt Shields, agents, RAG evaluation, and AI Gateway governance).</li>
+<li><b>Staff Bonus:</b> Run <b>both cleanly when justified</b> — e.g., Azure ML / MLflow + PSI drift gate for tabular credit-risk scoring, Foundry + APIM for document compliance copilots — sharing one CAF landing zone, Entra identity model, and central Log Analytics workspace.</li>
+<li><b>Red Flag:</b> Spinning up expensive always-on Azure ML compute instances (with P10 SSD disks!) just to call an Azure OpenAI API.</li>
 </ul>
 </details>
 
@@ -398,6 +414,13 @@ Grade yourself `1–5` honestly before booking your next Senior / Staff loop (ta
 | FinOps Idle Leak Hunt + Real `₹3,224/mo` Story | `[ ]` | Rehearse War Story #1 (45s) |
 | 3 Full System Design Whiteboards (speak out loud!) | `[ ]` | Time yourself: 25 min each |
 | 30s / 90s Intro + 6 STAR War Stories | `[ ]` | Record & replay on phone once! |
+
+---
+
+## 8.9 Closest Official Microsoft Certifications
+* [AI-300 — Machine Learning Operations Engineer](https://learn.microsoft.com/en-us/credentials/certifications/exams/ai-300/) ([Study Guide](https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/ai-300))
+* [AI-103 — Azure AI Apps and Agents Developer](https://learn.microsoft.com/en-us/credentials/certifications/exams/ai-103/)
+* [Design & Implement Platform Engineering Learning Path](https://learn.microsoft.com/en-us/training/paths/designing-implementing-platform-engineering/)
 
 ---
 

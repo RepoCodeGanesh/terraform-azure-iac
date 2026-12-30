@@ -122,6 +122,15 @@ Get-ChildItem ".github\workflows\*.yml" | Select-Object Name
 Get-Content ".github\workflows\workload-data-platform.yml"
 ```
 
+### Part B — Practical Build Deliverable (Hands-On)
+* **Deliverable:** Open a tiny test branch/PR modifying 1 harmless tag description (or prompt `.txt` comment) and watch the full automated **Checkov → Plan → Environment Approval Gate** run end-to-end without applying.
+* **Acceptance Criteria:** Zero static secrets in workflow YAML, `id-token: write` OIDC auth succeeds, Checkov uploads SARIF cleanly, and Apply waits at the protected Environment gate (cancel or close PR cleanly afterward!).
+* **Estimated Cost & Cleanup:** `$0.00` (close test PR & delete test branch).
+
+### Official Microsoft Learn References
+* [Azure Policy Effects Reference](https://learn.microsoft.com/en-us/azure/governance/policy/concepts/effects)
+* [Design & Implement Platform Engineering Learning Path](https://learn.microsoft.com/en-us/training/paths/designing-implementing-platform-engineering/)
+
 ---
 
 ## 5.7 Knowledge Check (10 Questions)

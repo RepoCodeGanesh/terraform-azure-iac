@@ -202,6 +202,15 @@ resource "azurerm_storage_data_lake_gen2_filesystem" "good" {
    ```
 4. **Confirm FinOps toggle in `workloads/data-platform/prod.tfvars`:** `enable_databricks = false`.
 
+### Part B — Practical Build Deliverable (Hands-On)
+* **Deliverable:** Create a small reusable Terraform module (e.g., `rg` + `storage_account` with `shared_access_key_enabled = false`, `min_tls_version = "TLS1_2"`, and mandatory tags) consumed by a `dev.tfvars` file (schema-only `variables.tf`!).
+* **Acceptance Criteria:** `terraform fmt -check`, `terraform validate`, and `terraform plan -var-file=dev.tfvars` pass with zero errors; switching a list to `for_each` proves deleting 1 item plans `1 to destroy` (not recreating siblings).
+* **Estimated Cost & Cleanup:** `$0.00` (validate/plan only). If you run `apply`, run `terraform destroy -var-file=dev.tfvars` immediately after verifying in Portal.
+
+### Official Microsoft Learn References
+* [Cloud Adoption Framework — Azure Landing Zones](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/landing-zone/)
+* [AzAPI Terraform Provider Overview](https://learn.microsoft.com/en-us/azure/developer/terraform/overview-azapi-provider)
+
 ---
 
 ## 1.7 Knowledge Check (10 Questions)

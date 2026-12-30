@@ -28,13 +28,15 @@ By the end of this module, you will be able to:
 | **Model Catalog** | Marketplace of proprietary + open-weight + embedding + speech/vision models | Compare models and deploy behind private endpoints |
 | **Model Deployment** | A live endpoint running a pinned model version with an assigned quota (`TPM`/`RPM`) | Gives apps a stable URL independent of underlying model swaps |
 
-### The 4 Types of Model Deployments (Critical Exam Table!)
-| Deployment Type | Where Prompts Are Processed | Quota / Cost | When to Use |
+### Deployment Types — Two Independent Dimensions (Official Microsoft Model!)
+
+Do **not** treat deployment types as 4 unrelated choices — Microsoft separates **where prompts are processed** from **how capacity is billed**:
+
+| Processing Location (Axis 1) | Pay-As-You-Go (Standard) | Provisioned Throughput (PTU) | Best For |
 | :--- | :--- | :--- | :--- |
-| **1. Standard (Regional)** | Strictly inside **1 chosen region** (e.g., `centralindia`) | Lower quota · Pay-Go | Strict **data residency** (RBI / DPDP / healthcare!) |
-| **2. Data Zone Standard** | Inside a **geographic boundary** (e.g., US or EU data zone) | Higher quota · Pay-Go | When multi-region inside a geo zone is approved |
-| **3. Global Standard** | Routed across **global Microsoft regions** for best capacity | **Highest quota** · Pay-Go | Non-sensitive / public workloads allowed to cross borders |
-| **4. PTU (Provisioned Throughput)** | Dedicated reserved capacity in your region/zone | Fixed hourly fee (24×7!) | Predictable high-volume prod needing **guaranteed latency & zero `429` spikes** |
+| **Regional** *(1 chosen Azure region)* | **Standard** | **Regional Provisioned (`ProvisionedManaged`)** | Strict **data residency** (RBI / DPDP / single-region compliance) |
+| **Data Zone** *(geo boundary, e.g., US / EU / APAC)* | **Data Zone Standard** | **Data Zone Provisioned (`DataZoneProvisionedManaged`)** | Residency inside a multi-region geo zone with higher capacity |
+| **Global** *(worldwide Microsoft routing)* | **Global Standard** | **Global Provisioned** | Highest availability & quota when cross-border routing is permitted |
 
 ### Types of Quotas (Don't Confuse Them!)
 * **TPM (Tokens Per Minute):** Total input + output tokens allowed per minute (1 big 8k-token PDF query eats **8×** more TPM than a 1k chat!).
@@ -51,12 +53,12 @@ az cognitiveservices account purge --name oai-ht-taxb-p-eus-01 --resource-group 
 
 ## 3.2 Worked Math: PTU vs. Pay-Go Break-Even
 
-1. **Measure steady baseline (`P50` floor), NOT Friday peak!** Buying PTU for peak wastes money every night and weekend.
-2. **Estimate Pay-Go spend on baseline:**
+1. **Size against measured demand, latency SLOs, and spillover options:** Inspect actual TPM usage (steady baseline *and* burst duration) in Log Analytics — *strict-SLA workloads sometimes justify higher PTU coverage*, while spiky/variable traffic benefits from **PTU baseline + Pay-Go spillover**.
+2. **Estimate Pay-Go spend on the same volume:**
    `Monthly Pay-Go = (Input Tokens / 1M × $InRate) + (Output Tokens / 1M × $OutRate)`
-3. **Decision rule:**
-   * Steady utilization **< ~60–70%** → **Pay-Go + failover** wins on cost.
-   * Steady utilization **≥ ~70%** (or strict P99 TTFT SLA forbids `429`) → **PTU baseline + Pay-Go spillover** wins on *both* cost and latency!
+3. **Compare total cost (including 1-month or 1-year Azure Reservations for PTU):**
+   * Variable or low-utilization traffic → **Pay-Go + failover** usually wins on cost.
+   * High steady utilization or strict predictable P99 latency → **PTU (or PTU baseline + Pay-Go spillover)** wins on *both* latency and economics.
 
 ---
 
@@ -72,6 +74,11 @@ An **AI Gateway** is a single controlled front door sitting between your **apps*
 | **`Basic v2`** | Fixed monthly | ✅ Yes | ✅ **Yes!** | ❌ No |
 | **`Standard v2`** | Higher monthly | ✅ Yes | ✅ **Yes!** | ✅ **Yes** (VNet integration) |
 | **`Premium` / `Premium v2`** | Highest | ✅ Yes | ✅ **Yes!** | ✅ Full multi-region + Private Link |
+
+> **Verified Microsoft Learn Details (`llm-token-limit`):**
+> * **Supported tiers:** `Developer`, `Basic`, **`Basic v2`**, `Standard`, **`Standard v2`**, `Premium`, `Premium v2` (**NOT** `Consumption`).
+> * **Supported model APIs:** OpenAI Chat/Responses, **Anthropic Messages** (`v2+`), and Google Vertex AI.
+> * **HTTP status behavior:** Exceeding **`tokens-per-minute`** returns **`429 Too Many Requests`**; exceeding **`token-quota`** period cap returns **`403 Forbidden`**.
 
 ### Real APIM AI Gateway Policy XML
 ```xml
@@ -169,18 +176,29 @@ router_settings:
    az cognitiveservices account list-deleted -o table
    ```
 
+### Part B — Practical Build Deliverable (Hands-On)
+* **Deliverable:** Deploy a low-cost Foundry/OpenAI model deployment (e.g., `gpt-4o-mini` / `nano`, small TPM cap), run a 20-line Python client using **`DefaultAzureCredential()`** (zero API keys!), log input/output tokens + latency, and verify `429` retry/fallback behavior against a mock limit.
+* **Acceptance Criteria:** Client returns a valid answer with zero hardcoded keys, prints `input_tokens`, `output_tokens`, and `latency_ms`, and cleanly falls back on simulated `429`.
+* **Estimated Cost & Cleanup:** `< $0.05` for test calls (Pay-Go); delete temporary test deployment/RG if not reusing your existing `tax-advisor` deployment.
+
+### Official Microsoft Learn References
+* [Microsoft Foundry Architecture](https://learn.microsoft.com/en-us/azure/ai-foundry/concepts/architecture)
+* [Deployment Types (Regional / Data Zone / Global / PTU)](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/how-to/deployment-types)
+* [Provisioned Throughput (PTU) Concepts](https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/provisioned-throughput)
+* [APIM `llm-token-limit` Policy Reference](https://learn.microsoft.com/en-us/azure/api-management/llm-token-limit-policy)
+
 ---
 
 ## 3.7 Knowledge Check (10 Questions)
 
-<details><summary><b>Q1. Compare the 4 Azure OpenAI / Foundry deployment types.</b></summary>
-<b>Answer:</b> <b>Standard</b> (single region, strict residency), <b>Data Zone</b> (approved geo boundary), <b>Global Standard</b> (cross-region, highest quota), and <b>PTU</b> (fixed dedicated capacity).
+<details><summary><b>Q1. How are Azure OpenAI / Foundry deployment types structured?</b></summary>
+<b>Answer:</b> Across <b>2 independent dimensions</b>: (1) <b>Processing Location</b> — <i>Regional</i>, <i>Data Zone</i>, or <i>Global</i>; and (2) <b>Capacity Mode</b> — <i>Standard Pay-Go</i> vs. <i>Provisioned Throughput (PTU)</i>.
 </details>
 <details><summary><b>Q2. What is the difference between TPM and RPM?</b></summary>
 <b>Answer:</b> <b>TPM</b> = Tokens Per Minute (input + output tokens). <b>RPM</b> = Requests Per Minute (HTTP call count). One large PDF query can exhaust TPM long before hitting RPM.
 </details>
-<details><summary><b>Q3. Why should you NEVER size PTU for peak traffic?</b></summary>
-<b>Answer:</b> PTU bills 24×7 even when idle overnight/weekends. Reserve PTU for steady baseline and let Pay-Go absorb peaks (spillover).
+<details><summary><b>Q3. How do you decide how many PTUs to provision?</b></summary>
+<b>Answer:</b> Size against <b>measured TPM demand, latency SLOs, cost (incl. reservations), and spillover options</b> — compare Pay-Go vs. PTU baseline + Pay-Go spillover (only size near full peak if strict zero-throttle SLA justifies the fixed cost).
 </details>
 <details><summary><b>Q4. Which APIM tier is the minimum required for `<llm-token-limit>` and `<llm-emit-token-metric>`?</b></summary>
 <b>Answer:</b> <b><code>Basic v2</code></b> (`Consumption_0` rejects stateful AI token policies). For VNet/Private Endpoints, use <code>Standard v2</code> or <code>Premium</code>.

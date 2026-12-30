@@ -11,7 +11,9 @@
 
 ---
 
-## 🗺️ Complete Course Map (8 Modules · 100% Exam & Interview Blueprint)
+## 🗺️ Complete Course Map (Independent Senior Azure AI Platform Engineering Curriculum)
+
+> *Note: Microsoft does not publish one official exam with this exact title — this independent, distilled study handbook combines Microsoft Learn's verified AI, Platform Engineering, and MLOps docs with real production architecture from this repository.*
 
 | Module | Weight | Reading Time | Hands-On Lab & Highlights | Visuals | Start |
 | :---: | :---: | :---: | :--- | :---: | :---: |
@@ -23,6 +25,16 @@
 | **06** | **15%** | ~40 min | Monitor/App Insights/LAW, **8 copy-paste KQL queries**, AI SLOs (TTFT/TPOT), OTel `gen_ai.*` + Langfuse, Golden Sets, Ragas, PyRIT · **Lab 6** · **10-Q Quiz** | `ai-03` | [Module 06 →](06-llmops-evals-and-observability.md) |
 | **07** | **10%** | ~35 min | Monthly token & compute cost model, idle-leak hunt (`₹3,224/mo` case study!), RPM/TPM load testing, DR/RTO/RPO · **Lab 7** · **10-Q Quiz** | `ai-09` | [Module 07 →](07-finops-load-testing-and-reliability.md) |
 | **08** | **Boss** | ~60 min | **Senior vs. Staff Hiring Rubric**, 5-round loop, 30s/90s/3m pitch scripts, **30 deep Q&As**, **3 full System Design Whiteboards**, **6 STAR war stories**, Reverse Qs, Scorecard | `ai-10` | [Module 08 →](08-senior-staff-interview-mastery.md) |
+
+---
+
+## 🎓 Closest Official Microsoft Certifications & Learning Paths
+
+* **[AI-300 — Machine Learning Operations Engineer](https://learn.microsoft.com/en-us/credentials/certifications/exams/ai-300/)** ([Study Guide](https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/ai-300)) — Closest official match for MLOps & GenAIOps.
+* **[AI-103 — Azure AI Apps and Agents Developer](https://learn.microsoft.com/en-us/credentials/certifications/exams/ai-103/)** — AI workload, agent, and Foundry development.
+* **[Design and Implement Platform Engineering](https://learn.microsoft.com/en-us/training/paths/designing-implementing-platform-engineering/)** — Shared platform engineering, Golden Paths, and multi-team governance.
+
+> **Track Labels:** **Modules `01`–`08`** = **Core Track** · **Databricks (`D`)** = **Optional Specialization** (you do *not* need deep Databricks to excel as an Azure AI Platform Engineer).
 
 ---
 

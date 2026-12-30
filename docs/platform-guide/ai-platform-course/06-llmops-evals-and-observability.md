@@ -167,6 +167,15 @@ Select-String -Path "app\bank-compliance\backend\**\*.py" -Pattern "cache_hit|cr
 Select-String -Path "workloads\**\*.tf" -Pattern "azurerm_monitor_diagnostic_setting"
 ```
 
+### Part B — Practical Build Deliverable (Hands-On)
+* **Deliverable:** Run the Golden Dataset evaluation script locally (capped at `--max-cost 0.05`) + run KQL Queries #1 and #2 inside your Log Analytics / App Insights workspace, recording actual P50/P95 latency, cache hit rate, and Faithfulness/Recall scores in a short Markdown report.
+* **Acceptance Criteria:** Saved report shows measurable baseline scores, zero unmasked PII in traces, and verifies whether any silent `401`/`404`/`429` dependency hops occurred behind `200 OK`.
+* **Estimated Cost & Cleanup:** `<= $0.05` (capped eval run). Delete any temporary test trace tags if created.
+
+### Official Microsoft Learn References
+* [AI-300 Study Guide — MLOps & GenAIOps](https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/ai-300)
+* [OpenTelemetry Semantic Conventions for GenAI](https://opentelemetry.io/docs/specs/semconv/gen-ai/)
+
 ---
 
 ## 6.7 Knowledge Check (10 Questions)

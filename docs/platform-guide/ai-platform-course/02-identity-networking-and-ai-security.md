@@ -172,6 +172,16 @@ def search_authorized_chunks(query: str, user_entra_groups: list[str], top_k: in
    az ad app federated-credential list --id "99ab7987-3989-46c3-bae9-92279be16608" --query "[].{name:name,subject:subject}" -o table
    ```
 
+### Part B — Practical Build Deliverable (Hands-On)
+* **Deliverable:** Document and test a **Zero-Trust Threat Checklist** for one workload: verify (1) zero static keys in code/env, (2) Private DNS zone names match every PaaS backend, (3) DPDP PII masking runs *before* DB/LLM calls, and (4) vector search filter accepts verified Entra group IDs.
+* **Acceptance Criteria:** Unit test proves a fake PAN/Aadhaar string is masked *before* persistence; unit test proves an unauthorized group ID returns `0` chunks from the filter helper.
+* **Estimated Cost & Cleanup:** `$0.00` (local tests + read-only `az` checks).
+
+### Official Microsoft Learn References
+* [Azure Private Link & Private DNS Integration](https://learn.microsoft.com/en-us/azure/private-link/private-endpoint-dns)
+* [Azure AI Content Safety & Prompt Shields](https://learn.microsoft.com/en-us/azure/ai-services/content-safety/concepts/jailbreak-detection)
+* [OWASP Top 10 for LLM Applications](https://genai.owasp.org/)
+
 ---
 
 ## 2.7 Knowledge Check (10 Questions)
