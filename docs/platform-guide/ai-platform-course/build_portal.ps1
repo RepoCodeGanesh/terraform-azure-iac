@@ -1158,7 +1158,7 @@ $html = @'
       const card = flashDeck[flashIdx];
       meta.textContent = `Card ${flashIdx + 1} / ${flashDeck.length} · ${card.modTitle}`;
       fq.innerHTML = parseInline(card.q);
-      fa.innerHTML = card.a;
+      fa.innerHTML = card.a.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     }
 
     // Theme & Controls
