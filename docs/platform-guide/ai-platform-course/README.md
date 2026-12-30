@@ -1,10 +1,10 @@
 # Microsoft-Style Course: Azure AI Platform Engineering (Senior / Staff Edition)
 
 > [!NOTE]
-> **Welcome to the full-depth learning path!** This 8-module course is designed like an official **Microsoft Learn certification path** fused with **ByteByteGo visual pattern learning**.
+> **Why this course exists:** Microsoft Learn splits Azure AI Platform Engineering across 5+ separate certifications (`AZ-104`, `AZ-400`, `AI-102`, `AI-300`, `AI-500`) — there is **no single official end-to-end "Azure AI Platform Engineer" course**. This 8-module handbook fills that gap from first principles using the **Microsoft Learn teaching pattern** (**What Is It? → Types of It → When to Use Which? → How It Works → Real Code → Lab → Explained Quiz**) fused with **10 ByteByteGo-style visual infographics**.
 >
 > * Need the **5-minute night-before-interview cheat sheet** instead? Open **[15-azure-ai-platform-engineering-visual-guide.md](../15-azure-ai-platform-engineering-visual-guide.md)**.
-> * Want **deep end-to-end mastery** with real code, worked math, hands-on labs, 10 custom infographics, and 100+ explained Q&As? **Start right here.**
+> * Want **complete zero-to-Staff mastery**? **Start right here with [Module 01 →](01-landing-zone-and-iac.md).**
 
 ---
 

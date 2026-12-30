@@ -1,118 +1,121 @@
 # Module 06 — LLMOps, Evals & 2-Layer Observability
 
-> **Weight:** `15%` | **Reading Time:** `~40 min` | **Level:** Senior / Staff | **Lab:** KQL Queries & OTel Trace Audit
+> **Exam Weight:** `15%` | **Reading Time:** `~45 min` | **Level:** Complete Foundation → Senior / Staff | **Format:** What Is It → Types → When to Use → How It Works → Lab → Quiz
 >
 > **Navigation:** [← Module 05](05-governance-and-cicd.md) · [Course Hub](README.md) · [Next: Module 07 →](07-finops-load-testing-and-reliability.md)
 
 ### Learning Objectives
 By the end of this module, you will be able to:
-1. Build a **2-layer observability stack**: **GenAI OTel v4/v5 (`Langfuse` / App Insights)** + **Infra (`Azure Monitor` / `Container Insights` / `LAW`)**.
-2. Write **8 real KQL queries** for AI latency, `429` throttling, dependency waterfalls, AKS pod restarts, and APIM diagnostics.
-3. Define meaningful **AI SLOs & SLIs** (**TTFT**, **TPOT**, **cache hit ratio**, **groundedness**, **cost/query**).
-4. Operationalize the **6-tier GenAI eval pyramid**: unit tests → **Golden Datasets** (`--max-cost 0.05`) → **Ragas Triad** → **PyRIT red teaming** → live feedback scores.
+1. Explain **what observability & telemetry are** and distinguish **all 4 telemetry types** (`Logs`, `Metrics`, `Traces`, `Events`).
+2. Compare **SLI vs. SLO vs. SLA vs. Error Budget** — and define AI-specific metrics (**TTFT**, **TPOT**, **groundedness**, **cost/1k queries**).
+3. Build a clean **2-layer observability stack** (**OpenTelemetry `gen_ai.*` → Langfuse** + **Azure Container Insights / LAW**) and run **8 real KQL queries**.
+4. Distinguish **all 6 types of AI Evaluation** (Unit, Deterministic, LLM-as-Judge, Ragas Triad, Human Feedback, PyRIT Red Teaming).
 
 ---
 
 ![LLMOps Observability and CI/CD Eval Pyramid — PyRIT, Ragas, Langfuse OTel and Azure Container Insights](../../images/ai-03-llmops-eval-and-observability.jpg)
 
-## 6.1 Analogy: Flight Recorder + Crash-Test Dummies
+## 6.1 Observability, Telemetry & Reliability Definitions
 
-Traditional monitoring answers *"is the plane still in the air?"* (CPU, RAM, HTTP 500s). **LLMOps tracing & evals** answer *"is the pilot hallucinating, wasting fuel, or ignoring safety manuals?"*
+### What Is Observability?
+**Observability** is the ability to understand *why* a live system is slow, wrong, or failing — just by inspecting the data it emits, without logging into servers or guessing. For AI apps, uptime alone is useless: a bot can return **`200 OK`** while hallucinating or wasting 1 second on silent `401` failovers!
 
----
-
-## 6.2 AI SLOs & SLIs (What to Measure Beyond "Uptime")
-
-| Metric | Target Example | Why It Matters |
+### The 4 Types of Telemetry Data
+| Telemetry Type | What It Is | Example in an Azure AI Platform |
 | :--- | :--- | :--- |
-| **TTFT** *(Time To First Token)* | `< 1.0s` (streaming) | Shapes perceived speed far more than total generation time |
-| **TPOT** *(Time Per Output Token)* | `< 40 ms/token` | Determines smooth reading pace during streaming |
-| **End-to-End P95 / P99** | `< 3.5s` / `< 6.0s` | Split **retrieval time** vs **LLM generation** vs **guardrail** |
-| **Cache Hit Ratio** | `20–40%` on FAQ bots | Directly cuts LLM bill & delivers `< 50ms` responses |
-| **`429` / Failover Rate** | `< 2%` primary failover | Early signal you're approaching TPM/RPM quota |
-| **Cost per 1,000 Queries** | Budget threshold | Spots prompt bloat or recursive agent loops instantly |
-| **Ragas Faithfulness / Recall** | `>= 0.85` / `>= 0.80` | Guards against silent hallucination drift |
-| **User Feedback Score (👍/👎)** | `>= 85%` positive | Real-world ground truth closing the eval loop |
+| **1. Logs** | Timestamped text/JSON records of discrete events | Python traceback, APIM gateway log, `ContainerLogV2` stderr |
+| **2. Metrics** | Numeric measurements aggregated over time (cheap!) | `cpu_pct`, `429_count`, `tokens_per_min`, `cache_hit_ratio` |
+| **3. Traces (Spans)** | End-to-end waterfall of 1 request across services via `operation_Id` / `traceparent` | APIM → Guardrail (`3ms`) → Qdrant (`40ms`) → LLM (`900ms`) |
+| **4. Events / Scores** | Business/quality signals tied to a trace | User clicked **👍 / 👎** (`cache_hit=True`, `prompt_version=v2.4`) |
+
+### SLI vs. SLO vs. SLA vs. Error Budget (Never Mix These Up!)
+| Term | What It Is | Plain-English Example |
+| :--- | :--- | :--- |
+| **SLI** *(Indicator)* | The **exact metric** you measure | `% of /chat calls with TTFT < 1.5s` |
+| **SLO** *(Objective)* | Your **internal target** for that SLI | `99.5% of /chat calls have TTFT < 1.5s` |
+| **SLA** *(Agreement)* | **External contract** with penalty if missed | `99.9% uptime or customer gets bill credit` |
+| **Error Budget** | Allowed failure buffer (`100% − SLO`) | `0.5%` budget → if burned, freeze new features & fix reliability! |
+
+### Key AI-Specific Metrics
+* **TTFT (Time To First Token):** How fast the user sees the *first* streamed word (`< 1.0–1.5s` feels instant).
+* **TPOT (Time Per Output Token):** Speed per token once streaming starts (`< 40ms/token`).
+* **Token Cost / 1k Queries:** Spots prompt bloat or runaway loops fast.
+* **Cache Hit Ratio:** `%` served at `$0.00` LLM cost from L1/L2 cache.
 
 ---
 
-## 6.3 OpenTelemetry `gen_ai.*` Semantic Conventions & Langfuse v4/v5
+## 6.2 OpenTelemetry (`gen_ai.*`) & The 2-Layer Observability Stack
 
-Standardize span attributes so you stay vendor-portable across **Langfuse**, **Application Insights**, **Arize**, or **Grafana Tempo**:
+### What Is OpenTelemetry (OTel)?
+**OpenTelemetry** is an open, vendor-neutral standard for emitting traces, metrics, and logs. Using **`gen_ai.*` semantic conventions** means your app emits standard spans — you can swap **Langfuse**, **Application Insights**, **Arize**, or **Grafana Tempo** without rewriting app code!
+
+### Types of Observability Layers (This Repo's Clean 2-Layer Standard)
+1. **Layer 1 — GenAI / LLMOps Layer (`Langfuse Cloud US`, OTel v4/v5):** Prompt/response waterfalls, latency, token usage, `cost_details`, `prompt_version`, `cache_hit`, and **UI 👍/👎 feedback scores**.
+2. **Layer 2 — Infrastructure & Platform Layer (`Azure Container Insights` + `law-ht-ss-p-cin-01`):** AKS pod CPU/memory/logs, APIM gateway logs, ADF pipeline runs, ADLS Gen2 audit logs.
 
 ```python
 with langfuse.start_as_current_span(name="compliance-rag-query") as span:
-    span.update(
-        metadata={"prompt_version": "v2.4.0", "cache_hit": False},
-    )
-    with langfuse.start_as_current_generation(
-        name="llm-synthesize",
-        model="gpt-5.4-nano",
-    ) as gen:
+    span.update(metadata={"prompt_version": "v2.4.0", "cache_hit": False})
+    with langfuse.start_as_current_generation(name="llm-synthesize", model="gpt-5.4-nano") as gen:
         response = llm.invoke(messages)
         gen.update(
             output=response.content,
             usage_details={"input": response.input_tokens, "output": response.output_tokens},
             cost_details={"total": response.cost_usd},
         )
-# Wire UI ThumbsUp / ThumbsDown straight to POST /compliance/feedback -> langfuse.create_score()
 ```
-
-> [!TIP]
-> **Two-Layer Simplicity Wins:** In BankCompliance, we retired unused duplicate `prometheus-fastapi-instrumentator` + extra App Insights resources and kept **2 clean layers**:
-> 1. **Langfuse Cloud US (OTel v4/v5):** LLM waterfall traces, token cost, `prompt_version`, cache hits, user 👍/👎 scores.
-> 2. **Azure Container Insights (`law-ht-ss-p-cin-01`):** AKS pod CPU/memory/logs, APIM diagnostics, ADF & ADLS audit logs.
 
 ---
 
-## 6.4 8 Real KQL Queries (Copy-Paste Starter Pack!)
+## 6.3 8 Real KQL Queries (Copy-Paste Starter Pack)
+
+**What is KQL?** **Kusto Query Language** — the read-only pipeline language (`table | where ... | summarize ...`) used in **Azure Log Analytics**, **Application Insights**, and **Azure Data Explorer**.
 
 ```kusto
-// 1. P50 / P95 / P99 dependency latency (spot slow LLM or Search calls)
+// 1. P50 / P95 / P99 dependency latency (spot slow LLM / Search calls)
 dependencies
 | where timestamp > ago(24h)
 | summarize p50=percentile(duration,50), p95=percentile(duration,95), p99=percentile(duration,99), calls=count() by target
 | order by p95 desc
 
-// 2. Detect silent 401/404/429 failover hops hidden behind 200 OK responses!
+// 2. Catch silent 401/404/429 failover hops hidden behind 200 OK!
 dependencies
 | where timestamp > ago(24h) and resultCode in ("401", "404", "429", "500", "503")
 | summarize count() by target, resultCode, bin(timestamp, 15m)
 | order by timestamp desc
 
-// 3. Reconstruct one full request waterfall by operation_Id
+// 3. Reconstruct 1 full request waterfall using W3C operation_Id
 union requests, dependencies, exceptions, traces
 | where operation_Id == "<PASTE_OPERATION_ID>"
 | project timestamp, itemType, name, target, duration, resultCode, success
 | order by timestamp asc
 
-// 4. API endpoint error rate & latency (requests table)
+// 4. Endpoint error rate & latency
 requests
 | where timestamp > ago(24h)
 | summarize total=count(), failed=countif(success == false), p95=percentile(duration,95) by name
 | extend errorRatePct = round(100.0 * failed / total, 2)
 | order by failed desc
 
-// 5. AKS pod stderr / crash investigation (ContainerLogV2)
+// 5. AKS pod stderr tracebacks (ContainerLogV2)
 ContainerLogV2
 | where TimeGenerated > ago(2h) and LogSource == "stderr"
 | project TimeGenerated, PodName, ContainerName, LogMessage
-| order by TimeGenerated desc
-| take 50
+| order by TimeGenerated desc | take 50
 
-// 6. AKS pods stuck restarting / OOMKilled (KubePodInventory)
+// 6. AKS pods restarting / OOMKilled (KubePodInventory)
 KubePodInventory
 | where TimeGenerated > ago(6h) and PodRestartCount > 0
 | summarize maxRestarts=max(PodRestartCount) by Name, Namespace, PodStatus
 | order by maxRestarts desc
 
-// 7. APIM gateway requests & HTTP status breakdown (ApiManagementGatewayLogs)
+// 7. APIM gateway status breakdown
 ApiManagementGatewayLogs
 | where TimeGenerated > ago(24h)
 | summarize calls=count(), avgMs=avg(TotalTime) by OperationId, ResponseCode
 | order by calls desc
 
-// 8. Top exceptions in Python Function App / Backend
+// 8. Top Python exceptions
 exceptions
 | where timestamp > ago(24h)
 | summarize hits=count() by type, outerMessage
@@ -121,82 +124,82 @@ exceptions
 
 ---
 
-## 6.5 The GenAI Evaluation Triad (Ragas) + PyRIT Red Teaming
+## 6.4 All 6 Types of AI Evaluation (Evals-as-Code)
 
-| Ragas Metric | Question It Answers | Low Score Means… |
+### What Is LLM Evaluation?
+Traditional software tests assert exact equality (`assert 2 + 2 == 4`). LLMs produce **natural language**, so the same question can have 5 valid phrasings. **Evals** systematically measure quality, groundedness, safety, and cost *before* and *after* every change.
+
+| Eval Type | How It Works | Cost / Speed | When to Run |
+| :--- | :--- | :---: | :--- |
+| **1. Unit & Schema Tests** | Deterministic asserts (Pydantic JSON, regex, PII mask, tax math) | **Free / ms** | Every single commit |
+| **2. Golden Dataset Eval** | Fixed curated list of Q&As with known expected answers/sources | Low (`--max-cost 0.05`) | Every PR / release |
+| **3. LLM-as-a-Judge / Ragas Triad** | Strong judge LLM grades **Faithfulness**, **Answer Relevance**, **Context Recall** | Low–Medium | PR / release gate |
+| **4. Human Feedback (Online)** | Real UI **👍 / 👎** scores linked to `trace_id` | Free (live users) | Continuously in prod |
+| **5. Red Teaming (`PyRIT`)** | Automated multi-turn jailbreaks, prompt injection & PII extraction | Higher | Scheduled / major release |
+| **6. Offline vs. Online A/B** | Compare Prompt A vs Prompt B on Golden Set (offline) or Canary users (online) | Low–Medium | Before full rollout |
+
+### The Ragas Triad — Quick Diagnosis Table
+| Low Metric | What Actually Broke | Fix First |
 | :--- | :--- | :--- |
-| **Faithfulness** | Is every claim in the answer supported by the retrieved chunks? | **Hallucination!** (Auditor/prompt/chunk issue) |
-| **Answer Relevance** | Does the answer actually address what the user asked? | Off-topic, evasive, or verbose fluff |
-| **Context Recall** | Did retrieval fetch *all* the right chunks needed to answer? | **Retrieval bug!** (Chunking/Hybrid RRF/top-k issue) |
-
-### Controlling Eval Cost in CI/CD
-* **Every commit:** Free deterministic unit tests + schema checks + mock LLM calls.
-* **PR / Release:** Small curated **Golden Dataset** (20–50 representative Q&As) with a **hard budget cap (`--max-cost 0.05`)**!
-* **Scheduled / Pre-Major Launch:** **PyRIT** automated adversarial red teaming (jailbreaks, indirect prompt injection, PII extraction attempts).
-* **Production:** Sample 5–10% online traces + **100% of 👎 user-flagged traces** → promote real failures back into the Golden Dataset! *(That's the LLMOps flywheel!)*
+| **Context Recall** | Right PDF chunks were **never retrieved** | Chunking, top-k, Hybrid RRF, metadata filters |
+| **Faithfulness** | Right chunks retrieved, **LLM invented extra facts** | Tighter grounding prompt, lower temp, Auditor agent |
+| **Answer Relevance** | Answer dodged or padded the user's question | Clearer prompt instructions, intent routing |
 
 ---
 
-## 6.6 Spot the Production Bug!
+## 6.5 Spot the Production Bug!
 
 > [!WARNING]
-> **Scenario:** Your dashboard shows **100% HTTP `200 OK`** on `/chat`, yet users complain answers suddenly feel **1 second slower** than last week. **Where do you look first?**
+> **Scenario:** Your `/chat` endpoint reports **100% HTTP `200 OK`**, yet users say answers suddenly take **1 second longer**. **Where do you look first?**
 >
 > <details>
 > <summary><b>Reveal Answer</b></summary>
-> Run <b>KQL Query #2 &amp; #3</b> (<code>dependencies</code> by <code>operation_Id</code>) or inspect the <b>Langfuse OTel waterfall</b>! In real TaxBot Incident #84, <code>200 OK</code> masked <b>4 silent failover hops per request</b> (stale API key <code>401</code>, retired Groq model <code>404</code>, Gemini <code>400</code>) wasting ~1s before succeeding on Managed Identity <code>gpt-5.4-nano</code>!
+> Run <b>KQL Queries #2 &amp; #3</b> (<code>dependencies</code> by <code>operation_Id</code>) or check your <b>Langfuse OTel waterfall</b>! In real TaxBot Incident #84, <code>200 OK</code> masked <b>4 silent failover hops per call</b> (stale key <code>401</code>, retired Groq model <code>404</code>, Gemini <code>400</code>) wasting ~1s before succeeding on Managed Identity <code>gpt-5.4-nano</code>!
 > </details>
 
 ---
 
-## 6.7 Hands-On Lab 6 — Inspect Eval & OTel Instrumentation (`$0` Cost)
+## 6.6 Hands-On Lab 6 — Inspect Evals & OTel Wiring (`$0` Cost)
 
-1. **Locate the BankCompliance eval suite & golden dataset:**
-   ```powershell
-   Get-ChildItem "app\bank-compliance\eval" -Recurse | Select-Object FullName
-   ```
-2. **Verify cache-hit tracing and feedback wiring in backend:**
-   ```powershell
-   Select-String -Path "app\bank-compliance\backend\**\*.py" -Pattern "cache_hit|create_score|trace_id" -ErrorAction SilentlyContinue
-   ```
-3. **Check diagnostic settings across workloads (LAW target = `law-ht-ss-p-cin-01`):**
-   ```powershell
-   Select-String -Path "workloads\**\*.tf" -Pattern "azurerm_monitor_diagnostic_setting"
-   ```
+```powershell
+Get-ChildItem "app\bank-compliance\eval" -Recurse | Select-Object FullName
+Select-String -Path "app\bank-compliance\backend\**\*.py" -Pattern "cache_hit|create_score|trace_id" -ErrorAction SilentlyContinue
+Select-String -Path "workloads\**\*.tf" -Pattern "azurerm_monitor_diagnostic_setting"
+```
 
 ---
 
-## 6.8 Knowledge Check (10 Questions)
+## 6.7 Knowledge Check (10 Questions)
 
-<details><summary><b>Q1. What is the difference between TTFT and end-to-end latency?</b></summary>
-<b>Answer:</b> <b>TTFT (Time To First Token)</b> is how long until the user sees the <i>first</i> streamed word (controls perceived speed). End-to-end latency is until the entire answer finishes generating.
+<details><summary><b>Q1. What are the 4 types of telemetry data?</b></summary>
+<b>Answer:</b> <b>Logs</b>, <b>Metrics</b>, <b>Traces (Spans)</b>, and <b>Events / Quality Scores</b> (like 👍/👎).
 </details>
-<details><summary><b>Q2. Your RAG bot cites the right facts from retrieved chunks, yet users say it's missing the key paragraph from page 4 of the PDF. Which Ragas metric drops?</b></summary>
-<b>Answer:</b> <b>Context Recall!</b> Faithfulness can still be high if the model faithfully summarizes the incomplete chunks — the bug is in <b>retrieval/chunking</b>, not generation.
+<details><summary><b>Q2. Explain SLI vs. SLO vs. SLA vs. Error Budget.</b></summary>
+<b>Answer:</b> <b>SLI</b> = measured metric; <b>SLO</b> = internal target; <b>SLA</b> = external contract with penalties; <b>Error Budget</b> = allowed failure margin (`100% − SLO`).
 </details>
-<details><summary><b>Q3. What if Context Recall is 0.95 (right PDF retrieved!), yet the answer invents a fake ₹50,000 penalty? Which metric drops?</b></summary>
-<b>Answer:</b> <b>Faithfulness!</b> The right data reached the model, but the LLM hallucinated beyond the context. Tighten prompt grounding, lower temperature, or add an Auditor reflection step.
+<details><summary><b>Q3. What is the difference between TTFT and TPOT?</b></summary>
+<b>Answer:</b> <b>TTFT</b> = delay until first streamed token (perceived speed). <b>TPOT</b> = time per subsequent output token (reading smoothness).
 </details>
-<details><summary><b>Q4. Why run PyRIT red teaming on a schedule/release rather than every tiny commit?</b></summary>
-<b>Answer:</b> Adversarial multi-turn red teaming makes many LLM calls (slow + higher token cost). Run free unit tests on every commit, capped Golden Dataset Ragas (`--max-cost 0.05`) on PRs, and PyRIT on major model/prompt changes or nightly.
+<details><summary><b>Q4. Right PDF was retrieved, yet the answer invented a fake ₹50,000 fine. Which Ragas metric drops?</b></summary>
+<b>Answer:</b> <b>Faithfulness</b> (hallucination beyond retrieved context).
 </details>
-<details><summary><b>Q5. What is the "LLMOps flywheel" with UI 👍/👎 feedback?</b></summary>
-<b>Answer:</b> Real user thumbs-down traces (linked via `trace_id`) reveal edge cases your synthetic tests missed → anonymize/review them → add them permanently into the **Golden Dataset** so the same bug never regresses!
+<details><summary><b>Q5. The answer didn't hallucinate, yet missed the crucial rule on page 4. Which Ragas metric drops?</b></summary>
+<b>Answer:</b> <b>Context Recall</b> (retrieval/chunking bug — page 4 wasn't fetched!).
 </details>
-<details><summary><b>Q6. Why prefer OpenTelemetry `gen_ai.*` semantic conventions over proprietary vendor SDK calls everywhere?</b></summary>
-<b>Answer:</b> Keeps your instrumentation portable — switching from Langfuse to App Insights, Arize, or Grafana Tempo requires changing exporters, not rewriting app tracing code.
+<details><summary><b>Q6. Which column stitches `requests`, `dependencies`, `exceptions`, and `traces` in KQL?</b></summary>
+<b>Answer:</b> <b><code>operation_Id</code></b> (W3C Trace Context / `traceparent`).
 </details>
-<details><summary><b>Q7. In KQL, which column stitches `requests`, `dependencies`, `exceptions`, and `traces` into one waterfall?</b></summary>
-<b>Answer:</b> <b><code>operation_Id</code></b> (W3C Trace Context / `traceparent`!).
+<details><summary><b>Q7. What are the 6 types of AI evaluation?</b></summary>
+<b>Answer:</b> Unit/Schema tests, Golden Dataset evals, LLM-as-Judge / Ragas Triad, Human Feedback (online), Red Teaming (`PyRIT`), and Offline/Online A/B tests.
 </details>
-<details><summary><b>Q8. What single risk happens if you alert only on HTTP `5xx` error rates for an AI gateway?</b></summary>
-<b>Answer:</b> You miss silent <b>failover latency storms</b> (`200 OK` hiding 401/404/429 hops) and <b>quality/cost regressions</b> (hallucinations or runaway token usage).
+<details><summary><b>Q8. Why standardize on OpenTelemetry `gen_ai.*` instead of vendor-only calls?</b></summary>
+<b>Answer:</b> Keeps code vendor-portable — swap Langfuse, App Insights, or Grafana Tempo by changing exporters only.
 </details>
-<details><summary><b>Q9. Why should cache-hit responses emit a trace with `cache_hit=True` and a valid `trace_id`?</b></summary>
-<b>Answer:</b> Otherwise cache hit ratio metrics are blind, latency percentiles look falsely slow, and UI feedback buttons hide or fail (real Incident #81!).
+<details><summary><b>Q9. What is the LLMOps flywheel?</b></summary>
+<b>Answer:</b> Real prod 👎 feedback traces → reviewed & anonymized → promoted into the Golden Dataset so the exact same failure never regresses!
 </details>
-<details><summary><b>Q10. How do you distinguish an AKS pod crash from a Python code bug in Log Analytics?</b></summary>
-<b>Answer:</b> Query <code>KubePodInventory</code> (restarts, `OOMKilled` vs `Error` exit codes) + <code>ContainerLogV2</code> filtered by `LogSource == "stderr"` for Python tracebacks.
+<details><summary><b>Q10. Why alert on silent dependency `401`/`404`/`429` even when endpoint HTTP status is `200 OK`?</b></summary>
+<b>Answer:</b> Fallback cascades hide errors behind `200 OK` while silently adding seconds of latency and risking total outage if the backup model also fails (Incident #84).
 </details>
 
 ---

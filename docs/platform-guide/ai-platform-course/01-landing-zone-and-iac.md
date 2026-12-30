@@ -1,54 +1,77 @@
 # Module 01 — CAF AI Landing Zone & Infrastructure as Code
 
-> **Weight:** `15%` | **Reading Time:** `~35 min` | **Level:** Senior / Staff | **Lab:** Safe Terraform Inspection & `AzAPI` Pattern
+> **Exam Weight:** `15%` | **Reading Time:** `~50 min` | **Level:** Complete Foundation → Senior / Staff | **Format:** What Is It → Types → When to Use → How to Build → Lab → Quiz
 >
 > **Navigation:** [← Course Hub](README.md) · [Next: Module 02 →](02-identity-networking-and-ai-security.md)
 
 ### Learning Objectives
 By the end of this module, you will be able to:
-1. Architect a **4-subscription Cloud Adoption Framework (CAF) AI Landing Zone** with proper Management Groups and blast-radius isolation.
-2. Decide cleanly between **Terraform `AzureRM`**, **`AzAPI`**, and **Bicep** — with real side-by-side examples.
-3. Operate **remote Terraform state securely** (Azure AD auth, locking, cross-subscription RBAC, zero hardcoding).
-4. Safely refactor live infrastructure using **`moved`**, **`import`**, **`for_each` vs `count`**, and automated **drift detection**.
+1. Explain **what** an Azure Landing Zone, Management Group, and Subscription are — and **why** AI platforms isolate them into 4 subscriptions.
+2. Compare **all types of Infrastructure as Code (IaC)** and **Terraform providers** (`AzureRM`, `AzAPI`, `AzureAD`, `Bicep`, `AVM`).
+3. Understand **Terraform state, backend types, locking, and variables** from first principles.
+4. Choose correctly between **`count` vs `for_each`**, **`moved` vs `import`**, and **all types of drift**.
 
 ---
 
 ![Enterprise Azure AI Landing Zone — 4-Subscription CAF Isolation and OIDC WIF](../../images/ai-01-caf-4-sub-landing-zone.jpg)
 
-## 1.1 Analogy: City Zoning & Building Blueprints
+## 1.1 Cloud Adoption Framework (CAF) & Azure Landing Zone
 
-Imagine building an entire city inside one giant backyard: if the power station catches fire, the hospital and bank burn too. **Subscriptions are city zones**, **Management Groups are the city council**, and **Terraform/Bicep are the version-controlled blueprints**.
+### What is it?
+An **Azure Landing Zone** is a pre-built, secure, governed starting environment in Azure — complete with networking, identity, security, logging, and billing guardrails — *before* you deploy a single AI app or model.
 
-| CAF Layer | Real Example in This Repo | Why Isolate It? |
-| :--- | :--- | :--- |
-| **Root Management Group** | `HappieTechies-root-MG` | Applies enterprise guardrails (tags, Defender, allowed regions) once at the top |
-| **Platform MG → `bootstrap`** | `sthtbootpcin01` (`tfstate`) + `kv-ht-boot-p-cin-01` | Protects state files from app-team write access; if a workload team breaks, state survives |
-| **Platform MG → `hub`** | `vnet-ht-hub-p-cin-01` (`10.0.0.0/16`), Private DNS | Central routing, Firewall/Bastion/Gateway subnets, single egress chokepoint |
-| **Platform MG → `shared-services`** | `apim-ht-ss-p-cin-01`, `law-ht-ss-p-cin-01`, `kv-ht-ss-p-cin-01` | Amortizes expensive shared tools across all AI teams; central audit logging |
-| **Landing Zones MG → `apps-prod`** | `tax-advisor`, `bank-compliance-ai-aks`, `data-platform` | Independent lifecycle, independent budgets (`$15/mo`), independent service principals |
+Without a Landing Zone, every team creates random resource groups, forgets logging, opens public endpoints, and shares one subscription until something breaks or the bill explodes.
 
-> [!TIP]
-> **Why keep Terraform roots independent (NO `terraform_remote_state` sprawl)?**
-> Tight coupling via `terraform_remote_state` breaks when one root renames an output or hits a lock. Prefer **data sources** (`data "azurerm_log_analytics_workspace" "shared"`) or explicit `.tfvars` values for clean, loosely coupled roots!
+### Analogy: City Zoning
+You wouldn't build a bank vault, a power station, and a food stall inside one un-zoned backyard. **Management Groups** are the city council, **Subscriptions** are the city zones, and **Resource Groups** are individual buildings inside a zone.
+
+### Types of Azure Hierarchy Containers
+| Container Type | What It Is | Scope / Limit | Real Example in This Repo |
+| :--- | :--- | :--- | :--- |
+| **Tenant** | Your organization's Microsoft Entra ID directory | Top-most boundary (users, apps, groups) | `4cef0d84-84d6-4ed0-8abe-773b015bcf99` |
+| **Management Group (MG)** | Logical folder holding subscriptions or child MGs to apply policies/RBAC once | Up to 6 levels deep | `HappieTechies-root-MG` → `mg-ht-platform`, `mg-ht-landingzones` |
+| **Subscription** | Billing, quota, and security blast-radius boundary | Every Azure resource belongs to 1 sub | `bootstrap`, `Hub-prod`, `Shared-services`, `Apps-prod` |
+| **Resource Group (RG)** | Lifecycle folder holding related resources (deploy/delete together) | Tied to 1 subscription | `rg-ht-datp-p-cin-01`, `rg-ht-taxb-p-cin-01` |
+
+### Types of Subscriptions in a 4-Sub AI Landing Zone
+1. **Bootstrap Subscription (`bootstrap`)** — Holds Terraform remote state storage (`sthtbootpcin01`) and bootstrap Key Vault. Workload teams never get write access here.
+2. **Connectivity / Hub Subscription (`Hub-prod`)** — Holds central Hub VNet (`10.0.0.0/16`), reserved Firewall/Bastion/Gateway subnets, and **Private DNS Zones** (`privatelink.*`).
+3. **Management / Shared-Services Subscription (`Shared-services`)** — Holds shared expensive services amortized across all teams: **APIM AI Gateway**, **Log Analytics Workspace**, **Shared Key Vault**, Defender CSPM.
+4. **Workload / Landing Zone Subscription (`Apps-prod`)** — Holds actual AI apps & data workloads (`tax-advisor`, `bank-compliance-ai-aks`, `data-platform`). Each gets its own budget, RBAC, and blast radius.
+
+### When to use which?
+* **1 single subscription** → Personal test / weekend prototype only.
+* **4-subscription CAF split** → Real enterprise AI platform (separates billing, security, state, and team ownership).
 
 ---
 
-## 1.2 Choosing the Right IaC Tool: `AzureRM` vs. `AzAPI` vs. `Bicep`
+## 1.2 Infrastructure as Code (IaC) & Azure Providers
 
-In Azure AI engineering, **new features appear almost every month** (APIM `llm-token-limit`, Foundry Hosted Agents, new API versions). Choosing the right provider saves weeks of workarounds.
+### What is IaC?
+**Infrastructure as Code (IaC)** means describing your cloud resources (VNets, AKS, OpenAI, Key Vault, RBAC) in **declarative text files stored in Git** instead of clicking in the Azure Portal. Every change is reviewed in a PR, scanned automatically, repeatable across Dev/Staging/Prod, and auditable.
 
-| Dimension | Terraform `AzureRM` | Terraform `AzAPI` | Azure `Bicep` |
+### Types of IaC Approaches
+| Type | Meaning | Examples |
+| :--- | :--- | :--- |
+| **Declarative** *(Standard)* | You describe the **desired end state**; the tool figures out create/update/delete order | **Terraform**, **Bicep**, ARM JSON |
+| **Imperative** | You write **step-by-step commands** (`if exists skip else create`) | `az` CLI scripts, PowerShell, Bash |
+
+### Types of Azure IaC Tools & Providers
+| Tool / Provider | What It Is | Strengths | Weaknesses |
 | :--- | :--- | :--- | :--- |
-| **Best For** | Stable core Azure infra (VNets, AKS, KV, SA) | **Brand-new AI / preview APIs** not yet in `AzureRM` | Azure-only shops, Microsoft Learn / AVM alignment |
-| **Day-0 API Support** | Lags ARM REST by weeks–months | **Day-0!** Calls raw ARM REST schema directly | **Day-0!** Native ARM compiler |
-| **Multi-Cloud** | Yes (AWS/GCP/Databricks/Qdrant/GitHub) | Azure ARM only | Azure only |
-| **State Management** | External (`tfstate` blob) | External (`tfstate` blob — **mixes right inside `AzureRM`!**) | Azure Deployment History (no state file) |
-| **This Repo Uses** | Core modules (`aks`, `key_vault`, `network`, `data-platform`) | `modules/apim_api` (APIM XML policies & AI routes) | Referenced for TCS / Foundry parity |
+| **Terraform `AzureRM`** | Main HashiCorp provider for Azure | Stable, readable schemas, huge community, multi-cloud | Lags brand-new Azure AI preview APIs by weeks–months |
+| **Terraform `AzAPI`** | Official Microsoft provider calling raw **ARM REST APIs** directly inside Terraform | **Day-0 support** for new AI/APIM preview features; mixes in same state file as `AzureRM` | Slightly more verbose JSON-like `body = { ... }` syntax |
+| **Terraform `AzureAD`** | Manages Entra ID apps, groups, SPs, Federated Credentials | Keeps identity & infra together as code | Requires Entra ID Graph permissions |
+| **Azure Bicep** | Microsoft's native Azure-only declarative language (compiles to ARM JSON) | Day-0 Azure support, zero external state file | Azure-only (can't manage Databricks, GitHub, Qdrant, Cloudflare) |
+| **Azure Verified Modules (AVM)** | Official Microsoft-curated reusable modules (Bicep & Terraform) | Fast best-practice defaults | Pin exact versions (`= 0.24.1`) — minor bumps can cause schema churn! |
 
-### Real Side-by-Side Example: APIM API Policy with `AzAPI` (inside Terraform!)
+### When to use which?
+* Core stable Azure infra (VNets, AKS, Storage, Key Vault) → **`AzureRM`**.
+* Brand-new Azure AI preview property missing in `AzureRM` (e.g., APIM AI XML policy) → **`AzAPI`** inside the same Terraform root.
+* Pure Azure Microsoft-only shop with no multi-cloud needs → **`Bicep`**.
 
+### Real Example: `AzAPI` Mixed Inside `AzureRM`
 ```hcl
-# modules/apim_api/main.tf — Why AzAPI shines when AzureRM lacks a field/control
 resource "azapi_resource" "policy" {
   type      = "Microsoft.ApiManagement/service/apis/policies@2023-05-01-preview"
   name      = "policy"
@@ -61,186 +84,157 @@ resource "azapi_resource" "policy" {
     }
   }
 
-  # APIM canonicalizes XML whitespace with tabs — ignore formatting-only drift!
+  # APIM rewrites spaces to tabs (\t) — prevent perpetual false drift!
   lifecycle {
     ignore_changes = [body.properties.value]
   }
 }
 ```
 
-> [!IMPORTANT]
-> **Notice that real production trick:** `lifecycle { ignore_changes = [body.properties.value] }` prevents perpetual false drift caused by APIM replacing spaces with tabs (`\t`). Remember: when you *intentionally* change the policy XML, run with `-replace=module.<name>.azapi_resource.policy` (or remove `ignore_changes` temporarily).
-
-### Strict Variable Separation (Zero Hardcoding in `variables.tf`)
-
-```hcl
-# BAD — leaks environment values into reusable schema!
-variable "subscription_id" {
-  type    = string
-  default = "f4ffefe1-d689-4059-969c-ccc73e2a11d4" # Don't do this!
-}
-
-# GOOD — schema only in variables.tf; concrete values in prod.tfvars / dev.tfvars
-variable "subscription_id" {
-  description = "Target Azure subscription ID for this environment."
-  type        = string
-}
-```
-
 ---
 
-## 1.3 Remote State Internals, Locking & Cross-Sub RBAC
+## 1.3 Terraform State & Backend Types
 
-Every Terraform command against Azure Blob Storage follows a strict 4-step HTTP dance:
+### What is Terraform State?
+**Terraform State (`.tfstate`)** is a JSON mapping file linking each resource block in your `.tf` code to the **real resource ID in Azure** (plus metadata and dependencies). Without state, Terraform would not know whether to create, update, or delete resources.
 
+### Types of Terraform Backends
+| Backend Type | Where `.tfstate` Lives | Locking? | Encryption / Security | When to Use |
+| :--- | :--- | :---: | :--- | :--- |
+| **Local** (`terraform.tfstate`) | Your laptop disk | ❌ No | Plaintext on disk (dangerous!) | Tiny throwaway experiments only |
+| **Azure Blob (`azurerm`)** *(This Repo)* | Azure Storage container (`sthtbootpcin01/tfstate`) | ✅ **Blob Lease** | Encrypted at rest + Entra ID RBAC (`use_azuread_auth = true`) | **Standard for Azure teams & CI/CD** |
+| **HCP Terraform / Terraform Cloud** | HashiCorp SaaS | ✅ Yes | Managed SaaS + run history | Teams wanting managed remote runs |
+
+### What Is State Locking (and Why It Exists)?
+A **state lock** prevents two engineers or two pipelines from running `terraform apply` against the same state file at the exact same moment (which would corrupt the JSON). On Azure Blob Storage, Terraform acquires a **blob lease** (`PUT ...?comp=lease`) and writes `terraformlockid` into blob metadata.
+
+### Exact Permissions Needed for `use_azuread_auth = true`
 ```text
-terraform init / plan / apply (with use_azuread_auth = true)
-   |
-   | 1. ARM Control Plane: GET /subscriptions/.../storageAccounts/sthtbootpcin01
-   |    --> Needs: Reader on the Storage Account!
-   |
-   | 2. Data Plane: GET  .../tfstate/workloads/data-platform/prod.tfstate
-   | 3. Data Plane: HEAD .../tfstate/workloads/data-platform/prod.tfstate
-   |    --> Needs: Storage Blob Data Reader (or Contributor) on container
-   |
-   | 4. Data Plane: PUT  .../prod.tfstate?comp=lease   (acquires state lock!)
-   |                PUT  .../prod.tfstate?comp=metadata (writes terraformlockid)
-   |    --> Needs: Storage Blob Data Contributor on container/storage account
-   |    --> Fails if subscription is Warned/ReadOnly!
+Step 1 (Control Plane): GET storageAccounts/sthtbootpcin01      --> Needs: Reader (on Storage Account)
+Step 2 (Data Plane):    GET/HEAD .../prod.tfstate                --> Needs: Storage Blob Data Reader
+Step 3 (Data Plane):    PUT ...?comp=lease & PUT ...?comp=metadata --> Needs: Storage Blob Data Contributor
+                        (Also requires subscription state = Enabled, NOT Warned/ReadOnly!)
 ```
 
-| Error You See | Exact Layer | Instant Diagnosis |
+### Types of Terraform Errors During State Access
+| Error | Layer | Real Cause |
 | :--- | :--- | :--- |
-| `403 AuthorizationFailed` (`storageAccounts/read`) | **Control Plane** | Missing **`Reader`** role on `sthtbootpcin01` in `bootstrap` sub |
-| `403 AuthorizationPermissionMismatch` (`GET/PUT`) | **Data Plane** | Missing **`Storage Blob Data Contributor`** OR **`bootstrap` sub is `Warned`/read-only** |
-| `Error acquiring the state lock` + non-empty `terraformlockid` | **Concurrency** | Another pipeline is running (wait!) or crashed (verify *zero* active runs, then `terraform force-unlock <LOCK_ID>`) |
-| `FlagMustBeSetForRestore` | **Soft-Delete** | Cognitive Services / Key Vault soft-deleted with same name → purge first |
+| `403 AuthorizationFailed` (`storageAccounts/read`) | Control Plane | Missing **`Reader`** role on storage account |
+| `403 AuthorizationPermissionMismatch` (`GET`/`PUT`) | Data Plane | Missing **`Storage Blob Data Contributor`** OR **`bootstrap` sub is `Warned`/read-only** |
+| `Error acquiring the state lock` (`terraformlockid` present) | Concurrency | Another pipeline is running (wait!) or crashed (verify zero runs, then `force-unlock`) |
 
 ---
 
-## 1.4 `count` vs `for_each`, `moved`, `import` & Drift Detection
+## 1.4 Variables, Blocks, Refactoring & Drift Types
 
-### `count` vs `for_each` — The Million-Dollar Difference
+### What Are Terraform Variables (and All 3 Types)?
+| Variable Kind | Purpose | Where Defined | Example |
+| :--- | :--- | :--- | :--- |
+| **Input Variables (`variable`)** | Parameterize code across environments | Schema in `variables.tf`; values in `prod.tfvars` / `dev.tfvars` | `enable_databricks = false` |
+| **Local Values (`locals`)** | Computed/reused naming & tag expressions | `locals.tf` | `rg_name = "rg-${var.project}-${var.workload}-..."` |
+| **Output Values (`output`)** | Expose created IDs/URLs to humans or CI/CD | `outputs.tf` | `content_safety_endpoint` |
 
+> **Golden Rule (Zero Hardcoding):** Never place real subscription IDs, tenant IDs, or Principal Object IDs as `default = "..."` in `variables.tf`. Keep `variables.tf` **schema-only**!
+
+### Types of Repetition & Lifecycle Blocks
+| Block | What It Does | When to Use |
+| :--- | :--- | :--- |
+| **`count`** | Creates *N* copies indexed by number (`[0]`, `[1]`, `[2]`) | **Boolean on/off toggles ONLY** (`count = var.enable_databricks ? 1 : 0`) |
+| **`for_each`** | Creates copies keyed by stable string (`["bronze"]`, `["gold"]`) | **Named lists/maps** — deleting `"silver"` never shifts `"gold"`! |
+| **`moved {}`** | Tells Terraform a resource address changed (e.g., moved into a module) | **Zero-downtime refactoring** (`0 to add, 0 to change, 0 to destroy`) |
+| **`import {}`** | Declaratively adopts an existing Portal-created resource into state | Onboarding legacy brownfield resources (Terraform 1.5+) |
+| **`lifecycle { ignore_changes }`** | Ignores specific attribute diffs | Control-plane formatting noise (e.g., APIM tab-indented XML) |
+| **`lifecycle { prevent_destroy }`** | Blocks Terraform from destroying the resource | Stateful production assets (Key Vault, ADLS, Cosmos DB) |
+
+### Code Comparison: Dangerous `count` vs. Safe `for_each`
 ```hcl
-# DANGEROUS with lists: removing "silver" shifts "gold" from index [2] -> [1]
-# Terraform DESTROYS "gold" and recreates it!
-variable "containers" { default = ["bronze", "silver", "gold"] }
+# BAD: Removing "silver" shifts "gold" from [2] -> [1] => DESTROYS "gold"!
 resource "azurerm_storage_data_lake_gen2_filesystem" "bad" {
-  count = length(var.containers)
-  name  = var.containers[count.index]
+  count = length(["bronze", "silver", "gold"])
+  name  = ["bronze", "silver", "gold"][count.index]
 }
 
-# SAFE: keyed by string ("bronze", "silver", "gold").
-# Removing "silver" touches ONLY "silver"!
+# GOOD: Keyed by name — removing "silver" touches ONLY "silver"!
 resource "azurerm_storage_data_lake_gen2_filesystem" "good" {
   for_each           = toset(["bronze", "silver", "gold"])
   name               = each.key
   storage_account_id = azurerm_storage_account.datalake.id
 }
-
-# Use `count` ONLY for boolean on/off toggles:
-resource "azurerm_databricks_workspace" "this" {
-  count = var.enable_databricks ? 1 : 0
-  # ...
-}
 ```
 
-### Zero-Downtime Refactoring with `moved {}` and `import {}`
-
-```hcl
-# Moving a resource into a module WITHOUT destroying production storage!
-moved {
-  from = azurerm_storage_account.tfstate_new
-  to   = module.bootstrap_storage.azurerm_storage_account.this
-}
-
-# Adopting an existing Portal-created resource into Terraform 1.5+ declaratively:
-import {
-  to = azurerm_resource_group.legacy
-  id = "/subscriptions/<sub-id>/resourceGroups/rg-legacy"
-}
-```
-
-### Automated Daily Drift Detection Pattern
-Schedule GitHub Actions (`cron: '0 2 * * *'`) running:
-```bash
-terraform init -reconfigure -backend-config=backend.hcl -input=false
-terraform plan -detailed-exitcode -no-color -var-file=prod.tfvars
-# Exit code 0 = IN_SYNC | 2 = DRIFTED (open GitHub Issue!) | 1 = ERROR
-```
+### What Is Configuration Drift (and the 3 Types of Drift)?
+**Drift** happens when the **real resource in Azure** no longer matches your **`.tf` code in Git**.
+1. **Intentional Out-of-Band Drift** — Emergency hotfix clicked in Portal at 2 AM → *codify it back into Git.*
+2. **Unintentional Human Drift** — Someone manually tweaked an NSG rule or deleted a resource (`az resource delete`) → *revert via `terraform apply`.*
+3. **Cloud Control-Plane Drift (False Drift)** — Azure injects default values (`upgrade_settings.max_surge = "10%"`) or reformats XML tabs → *align `.tf` to match Azure defaults or add `ignore_changes`.*
 
 ---
 
 ## 1.5 Spot the Production Bug!
 
 > [!WARNING]
-> **Scenario:** A teammate removes an unused resource from Azure by running `az resource delete` in the Portal/CLI because "it's faster than waiting for the pipeline." Two days later, the scheduled Terraform apply runs. **What happens, and why is Rule #10 strict?**
+> **Scenario:** A teammate deletes an idle resource directly in the Azure Portal (`az resource delete`) because "it's faster than editing Terraform." Two days later, CI/CD runs `terraform apply`. **What happens?**
 >
 > <details>
 > <summary><b>Reveal Answer</b></summary>
-> The resource still exists in <code>.tf</code> code, so Terraform detects it missing during refresh and either <b>recreates it unexpectedly</b> (costing money again) or breaks downstream resources that assumed it existed. <b>Fix:</b> Always remove from <code>.tf</code> / set toggle to <code>false</code>, review <code>terraform plan</code>, and let Terraform destroy declaratively so remote state and cloud stay 100% in sync!
+> The resource is still declared in <code>.tf</code> code, so Terraform detects it missing during refresh and <b>recreates it unexpectedly</b> (starting the bill again!) or breaks downstream dependencies. <b>Rule:</b> Always remove from <code>.tf</code> (or flip toggle to <code>false</code>) and let Terraform destroy declaratively.
 > </details>
 
 ---
 
-## 1.6 Hands-On Lab 1 — Safe Terraform Validation & Drift Inspection (`$0` Cost)
+## 1.6 Hands-On Lab 1 — Safe Validation & State Inspection (`$0` Cost)
 
-**Goal:** Validate a real Terraform root end-to-end without modifying a single Azure resource.
-
-1. **Check formatting & syntax locally:**
+1. **Validate formatting & syntax locally:**
    ```powershell
    terraform -chdir=workloads/data-platform fmt -check -recursive
    terraform -chdir=workloads/data-platform init -backend=false
    terraform -chdir=workloads/data-platform validate
    ```
-2. **Inspect remote state key isolation across roots:**
+2. **Verify every workload has an isolated state key & Entra ID auth:**
    ```powershell
    Get-Content workloads/*/backend.hcl | Select-String "key|use_azuread_auth"
    ```
-   *Expected:* Every workload has its **own** unique `key` and `use_azuread_auth = true`.
-3. **Check live ARM subscription state (remember Incident #86!):**
+3. **Verify live ARM state of `bootstrap` (not cached CLI output!):**
    ```powershell
    az rest --method get `
      --url "https://management.azure.com/subscriptions/7689ad81-71ba-481b-a17c-e1b6be61bab1?api-version=2022-12-01" `
      --query "{name:displayName,state:state}" -o json
    ```
-   *Expected:* `"state": "Enabled"`.
-4. **Verify toggle safety (`enable_databricks = false`):** Open `workloads/data-platform/prod.tfvars` and confirm the FinOps toggle matches your desired state.
+4. **Confirm FinOps toggle in `workloads/data-platform/prod.tfvars`:** `enable_databricks = false`.
 
 ---
 
 ## 1.7 Knowledge Check (10 Questions)
 
-<details><summary><b>Q1. Why separate `bootstrap`, `hub`, `shared-services`, and `apps-prod` into 4 subscriptions?</b></summary>
-<b>Answer:</b> Blast-radius isolation, independent RBAC boundaries, clean per-subscription budgets/chargeback, and protecting remote state/network/audit logs from workload deployments.
+<details><summary><b>Q1. What is the difference between a Management Group, Subscription, and Resource Group?</b></summary>
+<b>Answer:</b> <b>MG</b> applies org-wide policies/RBAC across multiple subscriptions. <b>Subscription</b> is the billing, quota, and blast-radius boundary. <b>RG</b> groups resources that share one deployment/deletion lifecycle.
 </details>
-<details><summary><b>Q2. Your team needs to deploy a brand-new Azure AI Foundry preview property released yesterday. `AzureRM` doesn't support it yet. What do you use?</b></summary>
-<b>Answer:</b> <b><code>AzAPI</code></b> (inside the same Terraform root and state file) — it talks directly to ARM REST schemas with Day-0 API support, so you avoid fragile `local-exec` CLI scripts.
+<details><summary><b>Q2. Why does Terraform use BOTH `AzureRM` and `AzAPI` on Azure AI projects?</b></summary>
+<b>Answer:</b> `AzureRM` handles stable resources cleanly; `AzAPI` provides Day-0 ARM REST support for new/preview AI features missing from `AzureRM`, all within the same state file.
 </details>
-<details><summary><b>Q3. A Service Principal has `Storage Blob Data Contributor` on container `tfstate` in `bootstrap`, but `terraform init` still fails with `403 AuthorizationFailed` on `storageAccounts/read`. Why?</b></summary>
-<b>Answer:</b> `Storage Blob Data Contributor` is a <i>data-plane</i> role. `terraform init` with `use_azuread_auth = true` also queries ARM control plane for storage account properties — grant <b><code>Reader</code></b> on the Storage Account scope.
+<details><summary><b>Q3. What is the difference between declarative and imperative IaC?</b></summary>
+<b>Answer:</b> <b>Declarative</b> (Terraform/Bicep) specifies the <i>desired end state</i> and handles diff/ordering automatically. <b>Imperative</b> (Bash/`az` CLI) specifies exact step-by-step commands.
 </details>
-<details><summary><b>Q4. Both `Owner` and `Storage Blob Data Contributor` get `403 AuthorizationPermissionMismatch` ONLY on `PUT ...?comp=lease` (`GET`/`HEAD` succeed). What should you check FIRST?</b></summary>
-<b>Answer:</b> Check the live ARM state of the <code>bootstrap</code> subscription (`api-version=2022-12-01`) — a <b><code>Warned</code> / <code>ReadOnlyDisabledSubscription</code></b> billing state blocks write/lease calls even for Owners! (Also check immutability policies / legal holds.)
+<details><summary><b>Q4. Why should `count` NOT be used for a list of named ADLS containers or subnets?</b></summary>
+<b>Answer:</b> Deleting a middle element shifts list indexes (`[2] → [1]`), causing Terraform to destroy and recreate unaffected resources. Use <code>for_each</code> with stable string keys instead.
 </details>
-<details><summary><b>Q5. What happens when you remove index `[1]` from a list used with `count` in Terraform?</b></summary>
-<b>Answer:</b> Every resource after index `[1]` shifts down (`[2] → [1]`), causing Terraform to <b>destroy and recreate</b> unaffected production resources! Use <code>for_each</code> with stable string keys instead.
+<details><summary><b>Q5. What RBAC roles are required on `sthtbootpcin01` when `use_azuread_auth = true`?</b></summary>
+<b>Answer:</b> Control-plane <b><code>Reader</code></b> on the Storage Account + data-plane <b><code>Storage Blob Data Contributor</code></b> on the `tfstate` container (or storage account).
 </details>
-<details><summary><b>Q6. You move `azurerm_storage_account.old` into `module.storage.azurerm_storage_account.this`. How do you prevent destroying the live storage account?</b></summary>
-<b>Answer:</b> Add a declarative <b><code>moved { from = ...; to = ... }</code></b> block in `.tf` and run `terraform plan` (it should show `0 to add, 0 to change, 0 to destroy`).
+<details><summary><b>Q6. Both `Owner` and `Storage Blob Data Contributor` get `403` ONLY on `PUT ?comp=lease`. What's the hidden cause?</b></summary>
+<b>Answer:</b> The <code>bootstrap</code> subscription may be in <b><code>Warned</code> / <code>ReadOnlyDisabledSubscription</code></b> state — verify via ARM API (`api-version=2022-12-01`) rather than cached `az account list`.
 </details>
-<details><summary><b>Q7. What does exit code `2` mean from `terraform plan -detailed-exitcode`?</b></summary>
-<b>Answer:</b> <b>Drift detected</b> (plan succeeded and has changes). Exit `0` = no changes (`IN_SYNC`); exit `1` = error.
+<details><summary><b>Q7. What does a `moved {}` block accomplish?</b></summary>
+<b>Answer:</b> Updates a resource's Terraform address (e.g., moving it into a module) <b>without destroying or recreating</b> the live Azure resource.
 </details>
-<details><summary><b>Q8. Why should `variables.tf` never contain environment-specific `default = "..."` values like subscription IDs?</b></summary>
-<b>Answer:</b> Mixing schema with concrete prod values risks accidentally applying prod IDs into dev/staging and violates clean environment separation. Keep `variables.tf` schema-only and pass values via `-var-file=prod.tfvars`.
+<details><summary><b>Q8. What are the 3 types of Terraform drift?</b></summary>
+<b>Answer:</b> (1) Intentional emergency Portal hotfix, (2) Unintentional human click-ops/delete, and (3) Cloud control-plane canonicalization / injected defaults (false drift).
 </details>
-<details><summary><b>Q9. Why is `terraform apply -lock=false` dangerous when the backend subscription is read-only?</b></summary>
-<b>Answer:</b> Even if locking is bypassed, Terraform also fails writing the updated `.tfstate` back to the read-only blob — destroying real cloud resources while remote state still records them as alive (severe drift).
+<details><summary><b>Q9. What exit code does `terraform plan -detailed-exitcode` return when drift exists?</b></summary>
+<b>Answer:</b> Exit code <b><code>2</code></b> (`0` = in sync, `1` = error).
 </details>
-<details><summary><b>Q10. When should you pin a Terraform AVM module version (e.g., `= 0.24.1` instead of `~> 0.24`)?</b></summary>
-<b>Answer:</b> Whenever a minor bump introduces schema/telemetry churn that threatens accidental replacement of stateful prod resources (as happened with `avm-res-web-site` `0.25.1` in TaxBot — Incident #83!).
+<details><summary><b>Q10. Why pin exact AVM module versions (e.g., `= 0.24.1`) instead of `~> 0.24`?</b></summary>
+<b>Answer:</b> Minor upgrades can introduce schema/telemetry diffs that threaten unintended replacement of stateful prod resources (e.g., TaxBot Incident #83 with `avm-res-web-site` `0.25.1`).
 </details>
 
 ---

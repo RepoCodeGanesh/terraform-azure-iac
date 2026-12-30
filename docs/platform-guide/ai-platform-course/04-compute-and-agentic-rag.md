@@ -1,94 +1,109 @@
 # Module 04 — AI Compute & Agentic / RAG Workloads
 
-> **Weight:** `15%` | **Reading Time:** `~45 min` | **Level:** Senior / Staff | **Lab:** AKS Triage & Hybrid RAG Inspection
+> **Exam Weight:** `15%` | **Reading Time:** `~55 min` | **Level:** Complete Foundation → Senior / Staff | **Format:** What Is It → Types → When to Use → How It Works → Lab → Quiz
 >
 > **Navigation:** [← Module 03](03-foundry-and-ai-gateway.md) · [Course Hub](README.md) · [Next: Module 05 →](05-governance-and-cicd.md)
 
 ### Learning Objectives
 By the end of this module, you will be able to:
-1. Pick the right compute runtime (**Azure Functions**, **ACA**, **AKS**, or **Data/Classic MLOps**) with clear architectural justification.
-2. Troubleshoot **AKS filter-round failures** (`Pending`, `CrashLoopBackOff`, `max_surge`, Workload Identity, CSI disk tag blocks, NetworkPolicy).
-3. Design a **Production Multi-Agent Hybrid RAG** stack (**Qdrant vs. AI Search**, **RRF math**, **L1/L2 Semantic Cache**, **LangGraph**, **Streamable HTTP FastMCP**).
-4. Decide **RAG vs. Prompt Engineering vs. Fine-Tuning (LoRA/SFT)** and explain **batch vs. real-time inference**.
+1. Compare **all 4 Azure AI compute types** (Functions, ACA, AKS, Hosted Agents), **all 3 inference types** (Real-time, Streaming, Batch), and **AKS node pool types** (System, User, Spot, GPU).
+2. Explain **what RAG is** and compare **all 5 RAG types** (Naive, Hybrid RRF, Semantic Rerank, GraphRAG, Agentic) plus **Azure AI Search vs. Qdrant**.
+3. Explain **all cache types** (Exact, L1 RAM, L2 Semantic Qdrant), **MCP transport types** (stdio, SSE, Streamable HTTP), and **all customization types** (Prompt, RAG, Full FT, LoRA, QLoRA, DPO).
+4. Debug **AKS filter-round issues** (`Pending`, `CrashLoopBackOff`, `ImagePullBackOff`, CSI tag denials, `max_surge`).
 
 ---
 
 ![Pick the Right Azure AI Platform — Serverless vs Cloud-Native AKS vs Data and Classic MLOps](../../images/ai-04-serverless-vs-aks-ai-platforms.jpg)
 
-## 4.1 Analogy: Pick the Right Kitchen for the Meal
+## 4.1 Azure AI Compute & Inference Types
 
-You wouldn't rent a 5-star hotel banquet kitchen (**AKS**) just to make one cup of tea (a simple RAG API). Senior engineers pick the **simplest runtime** that satisfies latency, networking, state, and scaling requirements.
+### Types of Azure Compute for AI Workloads
+| Compute Type | What It Is | Idle Cost | When to Use |
+| :--- | :--- | :---: | :--- |
+| **Azure Functions** *(TaxBot)* | Event-driven serverless code runtime (no containers/K8s required) | **$0** | Simple RAG APIs, webhooks, scheduled ingestion |
+| **Azure Container Apps (ACA)** | Serverless managed containers on Envoy + KEDA (no cluster ops) | **$0** (`min=0`) | FastAPI/FastMCP microservices needing easy scale-to-zero |
+| **AKS (Kubernetes)** *(BankCompliance)* | Full managed Kubernetes cluster with complete network/storage/GPU control | `$0` VM stopped (small LB fee) | Multi-agent stacks (LangGraph + Qdrant + LiteLLM), GPU/SLM hosting |
+| **Foundry Hosted Agents** | Managed agent runtime inside Microsoft Foundry | Managed tier | Rapid Azure-native agent prototyping with built-in tracing |
 
-| Runtime | Cold Start | Idle Cost | Network Control | Best For | Avoid When |
-| :--- | :---: | :---: | :---: | :--- | :--- |
-| **Azure Functions** *(TaxBot)* | 1–5s (Flex/Consumption) | **$0** | Good (VNet int.) | Simple RAG APIs, ingestion triggers, webhooks | Long-running stateful agents or custom vector DB sidecars |
-| **Azure Container Apps (ACA)** | Fast (min=0) | **$0** | Good | Microservice APIs, FastMCP, containerized LiteLLM | Custom DaemonSets, GPU tuning, fine-grained NetworkPolicies |
-| **AKS + KEDA** *(BankCompliance)* | Warm or stopped | `$0` VM when stopped (small LB fee) | **Full** | Multi-agent LangGraph + Qdrant + LiteLLM + self-hosted SLMs/vLLM | Tiny team with 1 simple API & zero K8s ops appetite |
-| **Batch vs. Real-Time** | — | Batch = spot/off-peak | — | **Batch:** nightly doc chunking, bulk Ragas evals | **Real-Time:** live chat (optimize **TTFT** + streaming!) |
+### Types of AI Inference Patterns
+1. **Real-Time (Sync HTTP):** Returns full response in 1 payload (best for short structured JSON outputs/tool calls).
+2. **Streaming (SSE / Token-by-Token):** Streams words as generated — makes **TTFT feel `< 1s`** (best for user chat!).
+3. **Batch (Async):** Processes thousands of documents/evals offline at discounted rates with relaxed latency (best for indexing, summarization, bulk scoring).
+
+### Types of AKS Node Pools
+| Node Pool Type | Purpose | Cost Strategy |
+| :--- | :--- | :--- |
+| **System Node Pool** | Runs critical cluster add-ons (`CoreDNS`, `KEDA`, `Gatekeeper`, `AMA`) | Always **On-Demand** (never Spot!) |
+| **User Node Pool** | Runs your AI/app pods (`backend`, `litellm`, `qdrant`) | Autoscale or KEDA scale-to-zero |
+| **Spot Node Pool** | Cheap spare Azure capacity (`60–80%` off, can be evicted!) | Stateless batch workers / eval runners only |
+| **GPU Node Pool** | NVIDIA GPUs (`NC`/`ND` series) for vLLM / self-hosted SLMs / LoRA | Scale to `0` when idle — bills heavily per hour! |
 
 ---
 
-## 4.2 Production Multi-Agent Hybrid RAG Architecture
+## 4.2 RAG, Vector Search & Caching
 
 ![Production Multi-Agent Hybrid RAG Pipeline — Guardrails, Semantic Cache, LangGraph, Qdrant Hybrid RRF, LiteLLM and FastMCP](../../images/ai-02-multi-agent-rag-architecture.jpg)
 
-### Why Hybrid Search (Dense + BM25 Sparse + RRF) Beats Pure Vectors
+### What Is RAG (Retrieval-Augmented Generation)?
+**RAG** searches your own trusted documents *first*, attaches the relevant snippets into the prompt, and tells the LLM: *"Answer using ONLY these facts and cite your sources."* It reduces hallucinations and handles new documents instantly without retraining!
 
-Pure dense embeddings understand *meaning* ("tax deduction for employer NPS") but miss **exact codes** (`"Section 80CCD(2)"`, `"RBI/2024-25/38"`). Pure BM25 keyword search nails exact codes but misses paraphrasing. **Reciprocal Rank Fusion (RRF)** combines both rankings cleanly with zero fragile score normalization:
+### The 5 Types of RAG Architectures
+| RAG Type | How It Works | Best For |
+| :--- | :--- | :--- |
+| **1. Naive (Vector-Only)** | Embed query → cosine match top-k chunks → LLM | Quick weekend prototypes (misses exact codes!) |
+| **2. Hybrid (Dense + BM25 + RRF)** *(This Repo)* | Combines semantic vectors + keyword BM25 fused via **Reciprocal Rank Fusion** | **Best production default** (exact codes like `80CCD(2)` + meaning!) |
+| **3. Hybrid + Semantic Reranker** | Hybrid fetches top 20 → cross-encoder reranks to best 5 | High-accuracy regulatory/legal Q&A |
+| **4. GraphRAG** | Extracts entities + relationships into a knowledge graph | Multi-hop *"how does A connect to B across 50 PDFs?"* questions |
+| **5. Agentic RAG** *(BankCompliance)* | LangGraph **Supervisor → Retriever → Auditor → Synthesizer** with reflection loop | Complex compliance determinations needing self-checking |
 
+### RRF Formula (Zero Fragile Score Normalization)
 $$\text{RRF}(d) = \sum_{r \in \{\text{dense}, \text{bm25}\}} \frac{1}{k + \text{rank}_r(d)} \quad (\text{typically } k = 60)$$
 
-* A chunk ranked **#1 in Dense** and **#2 in BM25** beats a chunk ranked #1 in only one list!
-
-### Azure AI Search vs. Qdrant (Staff Trade-Off Table)
-| Factor | Azure AI Search | Qdrant (on AKS / Cloud) |
+### Azure AI Search vs. Qdrant
+| Factor | Azure AI Search | Qdrant (Self-Hosted / Cloud) |
 | :--- | :--- | :--- |
-| **Ops Overhead** | **Low** (fully managed PaaS, SLA) | Medium (StatefulSet, 4Gi PVC, backups, upgrades) |
-| **Security & Auth** | Native **Entra RBAC** + Private Endpoint + CMK | NetworkPolicy + API key / internal cluster DNS |
-| **Semantic Ranking** | Built-in Microsoft semantic reranker | Custom reranker (BGE/Cohere/cross-encoder) |
-| **Portability & Cost** | Azure lock-in; fixed S1/Basic pricing | **100% OSS portable**; runs on 4Gi disk inside existing AKS (`$0` extra SaaS bill!) |
-| **Dual Duty** | Search index | **Hybrid RRF vector DB + persistent L2 semantic cache!** |
+| **Ops** | Fully managed PaaS, SLA | StatefulSet + 4Gi PVC + upgrades |
+| **Auth / Security** | Native Entra RBAC + Private Endpoint + CMK | NetworkPolicy + API key |
+| **Cost / Portability** | Azure lock-in; fixed tier fee | **100% OSS portable**; runs inside AKS (`$0` extra SaaS!) |
 
-### 2-Tier Semantic Cache (L1 RAM + L2 Qdrant)
-1. Embed incoming sanitized query (`768-dim`).
-2. Check **L1 in-memory LRU** (sub-ms, pod-local).
-3. Check **L2 Qdrant** `semantic_cache_entries` collection with **cosine threshold ≥ 0.90**.
-4. **Hit:** Return cached determination instantly (`$0.00` LLM cost!) — **still emit a lightweight Langfuse OTel `cache_hit` trace + `trace_id` so UI 👍/👎 feedback keeps working!** *(Real Incident #81!)*
+### Types of AI Caches
+| Cache Type | What Matches | Hit Speed | Cost Saved |
+| :--- | :--- | :---: | :--- |
+| **Exact-Match Cache** | Identical string hash (`SHA-256` of prompt) | `< 1ms` | 100% on identical repeats |
+| **L1 RAM Semantic Cache** | Cosine similarity `>= 0.90` in pod memory | `~1–5ms` | 100% (lost on pod restart) |
+| **L2 Qdrant Semantic Cache** | Cosine similarity `>= 0.90` in persistent Qdrant collection | `~15–40ms` | 100% (shared across pods/restarts!) |
 
-### 4-Agent LangGraph State Machine
-```text
-[Supervisor] --> routes intent / checks complexity
-     |
-     v
-[Retriever]  --> Hybrid RRF (Qdrant / AI Search) + RBAC filter
-     |
-     v
-[Auditor]    --> Reflection loop: verifies citations & flags unsupported claims!
-     |           (loops back to Retriever up to max_retries if weak!)
-     v
-[Synthesizer] -> Produces grounded final determination + citations + confidence
-```
-* **Always set `recursion_limit`** on StateGraph! Without it, a confused Auditor↔Retriever loop burns tokens forever (OWASP LLM10!).
-
-### FastMCP (`/mcp`) — Production Tool Server Standard
-* Prefer **Streamable HTTP (`/mcp`)** over legacy SSE or raw unauthenticated stdio bridges.
-* Require **Bearer token authentication** (`StaticTokenVerifier` / Entra JWT) with narrow scopes (e.g., `rbi:read`).
-* Restrict Kubernetes egress via `NetworkPolicy` so only authorized backends call MCP and Qdrant.
-
-### RAG vs. Prompt Engineering vs. Fine-Tuning (LoRA / SFT)
-| Need | Best Approach |
-| :--- | :--- |
-| Fast behavior tweak / output format | **Prompt Engineering** (versioned in Git!) |
-| **Fresh facts, policy PDFs, citations, low hallucination** | **RAG** (Hybrid RRF + reranker) |
-| Consistent specialized tone, strict schema, **shrinking big model → cheap sovereign SLM** | **PEFT / LoRA Fine-Tuning** (CPU/GPU self-hosted vLLM or Foundry FT) |
+> **Security Rule:** Always scope semantic cache keys by **tenant ID + RBAC group hash + prompt version + index version** so one user never receives another's restricted answer!
 
 ---
 
-## 4.3 AKS Operations Deep Dive (The Platform Filter Round!)
+## 4.3 MCP (Model Context Protocol) & Model Customization Types
 
-### Real YAML Pattern: Tag-Compliant CSI StorageClass (Incident #82!)
-When Azure Policy requires tags (`Environment`, `ManagedBy`, `Project`) on Managed Disks, default `managed-csi` **fails PVC creation with `403 RequestDisallowedByPolicy`**! Fix:
+### What Is MCP?
+**MCP** is an open standard ("USB-C port for AI") letting any LLM/agent discover and call external tools (calculators, SQL lookup, RBI circular fetchers) through one consistent interface.
 
+### Types of MCP Transports
+| Transport Type | How It Runs | Production Verdict |
+| :--- | :--- | :--- |
+| **`stdio`** | Spawns local child process via stdin/stdout | Local desktop/IDE tools only |
+| **Legacy `HTTP + SSE`** | Older dual-endpoint streaming transport | Being replaced |
+| **Streamable HTTP (`/mcp`)** *(This Repo)* | Single standard HTTP endpoint supporting streaming + **Bearer auth** | ✅ **Production standard** |
+
+### Types of Model Customization (Prompt vs. RAG vs. Fine-Tuning)
+| Approach | What It Changes | Fresh Facts? | Cost / Effort | When to Use |
+| :--- | :--- | :---: | :---: | :--- |
+| **Prompt Engineering** | Instructions/examples at call time | ❌ | Very Low | Quick format, tone, or rule tweaks |
+| **RAG** | Adds external context at call time | ✅ **Yes!** | Low–Medium | **Policies, PDFs, citations, frequent updates** |
+| **Full Fine-Tuning** | Updates *all* model weights | Poor | Very High | Rare — huge GPU & dataset budget |
+| **LoRA (PEFT)** | Trains tiny low-rank adapter weights (`< 1%` params) | Poor | Medium | Specialized style, schema, **distilling to compact SLM** |
+| **QLoRA** | LoRA on **4-bit quantized** base model | Poor | Low–Medium | Fine-tuning on 1 consumer/cheap cloud GPU |
+| **DPO** | Aligns model using *chosen vs. rejected* preference pairs | Poor | Medium | Teaching brand tone / safety preference |
+
+---
+
+## 4.4 AKS Operations & Troubleshooting (Platform Filter Round!)
+
+### Tag-Compliant CSI StorageClass (Incident #82)
 ```yaml
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
@@ -102,95 +117,71 @@ reclaimPolicy: Retain
 volumeBindingMode: WaitForFirstConsumer
 ```
 
-### Real YAML Pattern: Low-Request Burstable cgroups on Single-Node AKS
-On a single-node cluster where system addons (CoreDNS, Gatekeeper, AMA Logs, KEDA) reserve a big chunk of allocatable CPU:
-```yaml
-resources:
-  requests:
-    cpu: "10m"
-    memory: "64Mi"
-  limits:
-    cpu: "250m"
-    memory: "256Mi"
-```
-And always match Azure ARM defaults in Terraform (`upgrade_settings { max_surge = "10%" }`) so drift detection stays green (Incident #79!).
-
-### AKS Troubleshooting Matrix (Memorize These 6!)
-| Pod / Cluster State | First Command | Common Root Causes |
+### AKS Failure Types & Instant Triage
+| Status | First Command | Common Root Causes |
 | :--- | :--- | :--- |
-| **`Pending`** | `kubectl describe pod <p>` | Insufficient CPU/RAM (`B2ms` 99% full → `D4als_v6`), PVC policy block, taint/toleration mismatch, regional quota |
-| **`CrashLoopBackOff`** | `kubectl logs <p> --previous` | Bad env/secret, missing ConfigMap key, import error, aggressive liveness probe |
-| **`ImagePullBackOff`** | `kubectl describe pod <p>` | Missing `AcrPull` role on kubelet identity, wrong image tag, Private ACR DNS issue |
-| **Workload Identity `401`** | `kubectl get sa <sa> -o yaml` | Missing `azure.workload.identity/client-id` annotation or mismatched FIC subject |
-| **Pod can't reach Qdrant/MCP** | `kubectl get networkpolicy` | Missing ingress/egress allow rule (`allow-backend-to-qdrant.yaml`) |
-| **Node upgrade hangs** | `kubectl get pdb -A` | `PodDisruptionBudget` blocks draining single replica or zero surge quota |
+| **`Pending`** | `kubectl describe pod <p>` | Scheduler CPU/RAM **requests** full (`B2ms` 99% used → `D4als_v6`), PVC Policy tag block, taint mismatch |
+| **`CrashLoopBackOff`** | `kubectl logs <p> --previous` | Exit `137` (`OOMKilled`), exit `1` (missing env/secret/import error), failing probe |
+| **`ImagePullBackOff`** | `kubectl describe pod <p>` | Missing `AcrPull` on kubelet MI, bad tag, private ACR DNS |
+| **Workload Identity `401`** | `kubectl get sa <sa> -o yaml` | Wrong/missing `azure.workload.identity/client-id` or FIC mismatch |
+| **Timeout to Qdrant/MCP** | `kubectl get networkpolicy` | Missing ingress/egress allow rule |
+| **Upgrade stalls** | `kubectl get pdb -A` | PDB blocks draining single replica or zero surge quota (`max_surge = "10%"`) |
 
 ---
 
-## 4.4 Spot the Production Bug!
+## 4.5 Spot the Production Bug!
 
 > [!WARNING]
-> **Scenario:** Your single-node `Standard_B2ms` AKS cluster (`1900m` allocatable CPU) has `CoreDNS`, `Gatekeeper`, `KEDA`, and `AMA Container Insights` consuming `1884m` CPU requests. You deploy a new backend pod requesting `cpu: 100m`. **What happens, and what are your two fixes?**
+> **Scenario:** Single-node `Standard_B2ms` (`1900m` allocatable CPU) has platform addons reserving `1884m` CPU requests. Actual CPU usage is only 12%. A new pod requesting `100m` deploys. **What happens?**
 >
 > <details>
 > <summary><b>Reveal Answer</b></summary>
-> Pod stays <b><code>Pending</code> (<code>Insufficient cpu</code>)</b> even though actual CPU utilization might be only 10% — the Kubernetes scheduler schedules on <b>requests</b>, not real usage! <b>Two fixes:</b> (1) Short-term: right-size burstable requests (`10m` request / `250m` limit). (2) Proper fix: upgrade to a larger quota-approved SKU like <b><code>Standard_D4als_v6</code> (`3860m` allocatable CPU, 4 vCPU / 8 GiB)</b> (real Incident #80!).
+> Pod stays <b><code>Pending</code> (<code>Insufficient cpu</code>)</b> because Kubernetes schedules on <b>requests</b>, not real usage! Fix: tune burstable requests (<code>10m</code> req / <code>250m</code> limit) or upgrade to <b><code>Standard_D4als_v6</code> (`3860m` allocatable CPU)</b> (Incident #80!).
 > </details>
 
 ---
 
-## 4.5 Hands-On Lab 4 — Inspect BankCompliance Helm & Network Policies (`$0` Cost)
+## 4.6 Hands-On Lab 4 — Inspect Helm, StorageClass & NetworkPolicies (`$0` Cost)
 
-1. **Inspect the tag-compliant StorageClass and Qdrant manifest:**
-   ```powershell
-   Get-Content app\bank-compliance\chart\templates\qdrant-storageclass.yaml
-   ```
-2. **Check NetworkPolicy isolation between Backend, MCP, and Qdrant:**
-   ```powershell
-   Get-ChildItem app\bank-compliance\k8s -Recurse -Filter "*.yaml" | Select-Object FullName
-   ```
-3. **Verify `liteLLM` router settings & `semantic_cache` code:**
-   ```powershell
-   Select-String -Path "app\bank-compliance\**\*.py","app\bank-compliance\**\*.yaml" -Pattern "least-busy|semantic_cache|recursion_limit" -ErrorAction SilentlyContinue
-   ```
-4. **Confirm dormant `0/0` inference manifests stay at `$0` idle:**
-   ```powershell
-   Get-ChildItem app\bank-compliance\k8s\inference -ErrorAction SilentlyContinue | Select-Object Name
-   ```
+```powershell
+Get-Content app\bank-compliance\chart\templates\qdrant-storageclass.yaml
+Get-ChildItem app\bank-compliance\k8s -Recurse -Filter "*.yaml" | Select-Object FullName
+Select-String -Path "app\bank-compliance\**\*.py","app\bank-compliance\**\*.yaml" -Pattern "least-busy|semantic_cache|recursion_limit" -ErrorAction SilentlyContinue
+```
 
 ---
 
-## 4.6 Knowledge Check (10 Questions)
+## 4.7 Knowledge Check (10 Questions)
 
-<details><summary><b>Q1. Kubernetes schedules pods based on CPU *usage* or CPU *requests*?</b></summary>
-<b>Answer:</b> <b>CPU requests!</b> A pod can sit <code>Pending</code> with <code>Insufficient cpu</code> even when the node looks 90% idle in metrics.
+<details><summary><b>Q1. What are the 3 types of AI inference, and when do you use each?</b></summary>
+<b>Answer:</b> <b>Real-time</b> (short sync JSON/tool calls), <b>Streaming</b> (token-by-token chat for fast TTFT), and <b>Batch</b> (async bulk indexing/evals at lower cost).
 </details>
-<details><summary><b>Q2. Why did `qdrant` PVC creation fail with `403 RequestDisallowedByPolicy` on default `managed-csi`?</b></summary>
-<b>Answer:</b> Dynamic Managed Disks created by `managed-csi` didn't carry mandatory Azure Policy governance tags (`Environment`, `ManagedBy`, etc.). Fix: define `managed-csi-tagged` StorageClass with `tags:` parameter.
+<details><summary><b>Q2. Why must an AKS System Node Pool NEVER use Spot VMs?</b></summary>
+<b>Answer:</b> Spot VMs can be evicted with short notice, which would kill `CoreDNS`, `KEDA`, and cluster control-plane agents for the entire cluster.
 </details>
-<details><summary><b>Q3. What problem does Reciprocal Rank Fusion (RRF) solve in Hybrid Search?</b></summary>
-<b>Answer:</b> Combines <b>rank positions</b> (not raw incompatible scores) from dense vector search and BM25 keyword search — capturing both semantic intent and exact codes/circular numbers.
+<details><summary><b>Q3. What are the 5 types of RAG architectures?</b></summary>
+<b>Answer:</b> Naive (vector-only), Hybrid (Dense + BM25 + RRF), Hybrid + Semantic Reranker, GraphRAG, and Agentic RAG.
 </details>
-<details><summary><b>Q4. Why must a semantic cache HIT still emit an OpenTelemetry / Langfuse trace?</b></summary>
-<b>Answer:</b> Otherwise you lose observability on cache hit rate, latency, and `trace_id` — which breaks downstream UI 👍/👎 feedback scoring (Incident #81!).
+<details><summary><b>Q4. Why does Hybrid RRF beat pure vector search on regulatory PDFs?</b></summary>
+<b>Answer:</b> Vectors miss exact codes (`80CCD(2)`, `RBI/2024-25/38`), while BM25 misses paraphrased meaning. RRF fuses both rank positions cleanly.
 </details>
-<details><summary><b>Q5. Why is `recursion_limit` mandatory on a LangGraph Auditor↔Retriever reflection loop?</b></summary>
-<b>Answer:</b> Prevents runaway infinite loops that spike latency and burn huge token bills (OWASP LLM10: Unbounded Consumption).
+<details><summary><b>Q5. What is the difference between Exact Cache, L1 Semantic Cache, and L2 Semantic Cache?</b></summary>
+<b>Answer:</b> Exact matches identical hashed strings; L1 stores vectors in pod RAM (ultra-fast, non-shared); L2 persists vectors in Qdrant/Redis (shared across pods & restarts).
 </details>
-<details><summary><b>Q6. When would you choose Azure Container Apps (ACA) over AKS for an AI backend?</b></summary>
-<b>Answer:</b> When you have containerized APIs or MCP servers that benefit from simple scale-to-zero and managed Envoy ingress without needing DaemonSets, custom StorageClasses, NetworkPolicies, or GPU node tuning.
+<details><summary><b>Q6. Which MCP transport is recommended for production remote servers?</b></summary>
+<b>Answer:</b> <b>Streamable HTTP (`/mcp`)</b> with Bearer token auth and scoped permissions (`rbi:read`).
 </details>
-<details><summary><b>Q7. What does `volumeBindingMode: WaitForFirstConsumer` do on an Azure Managed Disk StorageClass?</b></summary>
-<b>Answer:</b> Delays creating the Managed Disk until a pod is scheduled so the disk is provisioned in the <b>exact same Availability Zone</b> as the node (prevents cross-zone attach failures!).
+<details><summary><b>Q7. Compare RAG vs LoRA vs QLoRA vs DPO.</b></summary>
+<b>Answer:</b> <b>RAG</b> adds fresh facts/citations. <b>LoRA</b> trains tiny adapters for style/format/distillation. <b>QLoRA</b> is LoRA on a 4-bit quantized model (low GPU RAM). <b>DPO</b> aligns outputs using chosen-vs-rejected preference pairs.
 </details>
-<details><summary><b>Q8. You need your compliance bot to cite brand-new RBI circulars published yesterday with zero retraining. Use RAG or LoRA?</b></summary>
-<b>Answer:</b> <b>RAG!</b> Fine-tuning/LoRA is terrible for fast-changing facts and citations; use LoRA for style, strict formatting, or distilling a large model into a compact SLM.
+<details><summary><b>Q8. What does `WaitForFirstConsumer` prevent on Azure Managed Disk PVCs?</b></summary>
+<b>Answer:</b> Prevents cross-Availability-Zone attach errors by creating the disk only after the pod is scheduled to a node's zone.
 </details>
-<details><summary><b>Q9. Why add `upgrade_settings { max_surge = "10%" }` explicitly in `modules/aks/main.tf`?</b></summary>
-<b>Answer:</b> Azure injects `max_surge = "10%"` by default on VMSS-backed default node pools; omitting it in Terraform causes perpetual false drift alerts (`"10%" -> null`).
+<details><summary><b>Q9. Kubernetes schedules pods on CPU *requests* or actual *usage*?</b></summary>
+<b>Answer:</b> <b>CPU requests!</b> Even an idle node blocks scheduling if total requests hit allocatable CPU.
 </details>
-<details><summary><b>Q10. What command shows why a pod crashed on its *previous* run during `CrashLoopBackOff`?</b></summary>
-<b>Answer:</b> <code>kubectl logs &lt;pod&gt; --previous</code> (standard `kubectl logs` only shows the newly restarting container, which may already be empty!).
+<details><summary><b>Q10. Why emit an OTel trace on L2 semantic cache hits?</b></summary>
+<b>Answer:</b> Preserves cache hit-rate metrics, latency observability, and `trace_id` for UI 👍/👎 feedback (Incident #81!).
 </details>
 
 ---
