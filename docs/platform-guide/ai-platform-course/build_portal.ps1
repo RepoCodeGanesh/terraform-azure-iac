@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Build Script: Azure AI & Databricks Platform Interactive Course Portal
 # Output: docs/platform-guide/ai-platform-course/portal.html (zero server!)
 # Usage:  powershell -ExecutionPolicy Bypass -File build_portal.ps1
@@ -20,6 +20,7 @@ $modules = @(
   @{ id = "m06"; title = "LLMOps, Evals & Observability"; short = "06"; badge = "15%";  time = "45m"; group = "AI Platform Course"; file = (Join-Path $courseDir "06-llmops-evals-and-observability.md");          imgPrefix = "" },
   @{ id = "m07"; title = "FinOps, Load Test & DR";       short = "07"; badge = "10%";   time = "40m"; group = "AI Platform Course"; file = (Join-Path $courseDir "07-finops-load-testing-and-reliability.md");     imgPrefix = "" },
   @{ id = "m08"; title = "Senior / Staff Interview";     short = "08"; badge = "Boss";  time = "60m"; group = "AI Platform Course"; file = (Join-Path $courseDir "08-senior-staff-interview-mastery.md");          imgPrefix = "" },
+  @{ id = "res"; title = "Resume Skills & Docs Hub";     short = "R";  badge = "Index"; time = "15m"; group = "Bonus Guides";       file = (Join-Path $courseDir "09-resume-skills-master-index.md");             imgPrefix = "" },
   @{ id = "c15"; title = "5-Min Quick Cheat Sheet";      short = "Q";  badge = "Bonus"; time = "10m"; group = "Bonus Guides";       file = (Join-Path $guideDir  "15-azure-ai-platform-engineering-visual-guide.md"); imgPrefix = "../" },
   @{ id = "dbx"; title = "Databricks Platform Architect"; short = "D"; badge = "Bonus"; time = "35m"; group = "Bonus Guides";       file = (Join-Path $guideDir  "14-azure-databricks-platform-architect-guide.md");   imgPrefix = "../" }
 )
@@ -732,7 +733,7 @@ $html = @'
         blocks.push(
           `<div class="quiz-card ${status ? 'state-' + status : ''}" data-qkey="${key}" data-qidx="${idx}" data-mod="${modId}">` +
           `<button class="quiz-q" onclick="toggleQuiz(this)"><span>${parseInline(cleanSum)}</span><span class="quiz-badge">${statusLabel}</span></button>` +
-          `<div class="quiz-a">${ans.trim()}` +
+          `<div class="quiz-a">${ans.trim().replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')}` +
           `<div class="quiz-actions">` +
           `<button class="btn" onclick="markQuiz('${key}','ok',this)">✅ Nailed It</button>` +
           `<button class="btn" onclick="markQuiz('${key}','review',this)">🔁 Needs Review</button>` +

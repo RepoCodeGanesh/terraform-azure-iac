@@ -24,7 +24,8 @@
 | **05** | **10%** | ~30 min | CAF naming/tags, **Azure Policy JSON**, Model Approval lifecycle, dual IaC/App CI/CD, Checkov/Trivy/Bandit/Sonar, Blue-Green rollback · **Lab 5** · **10-Q Quiz** | `ai-07` | [Module 05 →](05-governance-and-cicd.md) |
 | **06** | **15%** | ~40 min | Monitor/App Insights/LAW, **8 copy-paste KQL queries**, AI SLOs (TTFT/TPOT), OTel `gen_ai.*` + Langfuse, Golden Sets, Ragas, PyRIT · **Lab 6** · **10-Q Quiz** | `ai-03` | [Module 06 →](06-llmops-evals-and-observability.md) |
 | **07** | **10%** | ~35 min | Monthly token & compute cost model, idle-leak hunt (`₹3,224/mo` case study!), RPM/TPM load testing, DR/RTO/RPO · **Lab 7** · **10-Q Quiz** | `ai-09` | [Module 07 →](07-finops-load-testing-and-reliability.md) |
-| **08** | **Boss** | ~60 min | **Senior vs. Staff Hiring Rubric**, 5-round loop, 30s/90s/3m pitch scripts, **30 deep Q&As**, **3 full System Design Whiteboards**, **6 STAR war stories**, Reverse Qs, Scorecard | `ai-10` | [Module 08 →](08-senior-staff-interview-mastery.md) |
+| **08** | **Boss** | ~60 min | **Senior vs. Staff Hiring Rubric**, 5-round loop, 30s/90s/3m + **5/15/30-min project pitch**, **31 deep Q&As** (incl. Azure ML vs Foundry!), **3 full Whiteboards**, **6 STAR war stories**, Reverse Qs, Scorecard | `ai-10` | [Module 08 →](08-senior-staff-interview-mastery.md) |
+| **R** | **Index** | ~15 min | **Resume Skills Master Index:** every single skill on your resume mapped to **1-line meaning + repo hook + priority (`Core`/`Supporting`/`Boundary`) + Official Doc link** | Table | [Resume Hub →](09-resume-skills-master-index.md) |
 
 ---
 
