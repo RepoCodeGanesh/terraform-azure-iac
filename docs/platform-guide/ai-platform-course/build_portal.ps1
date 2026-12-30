@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Build Script: Azure AI & Databricks Platform Interactive Course Portal
 # Output: docs/platform-guide/ai-platform-course/portal.html (zero server!)
 # Usage:  powershell -ExecutionPolicy Bypass -File build_portal.ps1
@@ -578,7 +578,7 @@ $html = @'
   <div class="modal-backdrop" id="search-modal">
     <div class="modal">
       <div class="modal-head">
-        <span>🔍 Search Across All 11 Modules &amp; Q&amp;As</span>
+        <span>🔍 Search Across All 13 Tabs &amp; Q&amp;As</span>
         <button class="btn btn-ghost" onclick="closeModal('search-modal')">✕</button>
       </div>
       <div class="modal-body">
@@ -601,7 +601,7 @@ $html = @'
         <div style="display:flex;gap:6px;align-items:center;">
           <select id="flash-scope" class="btn" style="padding:4px 8px;">
             <option value="current">Current Module</option>
-            <option value="all">All Modules (100+ Q&amp;As)</option>
+            <option value="all">All Tabs (150+ Q&amp;As)</option>
             <option value="review">Needs Review Only</option>
           </select>
           <button class="btn btn-ghost" onclick="closeModal('flash-modal')">✕</button>
@@ -1101,7 +1101,7 @@ $html = @'
       const res = document.getElementById('search-results');
       q = (q || '').trim().toLowerCase();
       if (q.length < 2) {
-        res.innerHTML = '<div style="color:var(--text-soft);font-size:13px;padding:8px;">Type at least 2 characters to search across all 11 modules &amp; 100+ Q&amp;As…</div>';
+        res.innerHTML = '<div style="color:var(--text-soft);font-size:13px;padding:8px;">Type at least 2 characters to search across all 13 tabs &amp; 150+ Q&amp;As…</div>';
         return;
       }
       const hits = [];
