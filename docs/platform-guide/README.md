@@ -45,7 +45,7 @@ flowchart TD
             end
 
             subgraph Spoke_Bank ["Spoke 2: BankCompliance AI (10.42.0.0/16)"]
-                AKS["aks-ht-bankc-p-cin-01<br>(Standard_B4ms Free Tier)"]
+                AKS["aks-ht-bankc-p-cin-01<br>(Standard_D4als_v6 Free Tier)"]
                 QDRANT["Qdrant Vector DB<br>(4GB CSI Disk)"]
                 LITELLM["LiteLLM AI Gateway<br>(Gemini + Azure DR)"]
                 SWA_BANK["stapp-ht-bankc-p-cin-01<br>(bank.mytaxbot.site)"]
@@ -75,7 +75,7 @@ Click any guide below for detailed specs, operational runbooks, and deep-dive te
 | **02** | **Terraform IaC Guide** | Roots vs modules, state rules, layer dependencies. | [02-terraform-iac-guide.md](02-terraform-iac-guide.md) |
 | **03** | **CI/CD Pipelines Guide** | Dual CI/CD authentication, 3-Stage IaC & 4-Stage App workflows. | [03-cicd-pipelines-guide.md](03-cicd-pipelines-guide.md) |
 | **04** | **Naming & Standards** | CAF resource naming syntax, 12 resource type examples, mandatory tags. | [04-naming-and-standards.md](04-naming-and-standards.md) |
-| **05** | **Troubleshooting Guide** | Incident flowchart, APIM 500, SWA CORS, Tax rules (80CCD(2), Rule 2A HRA). | [05-troubleshooting-guide.md](05-troubleshooting-guide.md) |
+| **05** | **Troubleshooting Guide** | Full incident catalog (#1–#86), APIM, AKS, OTel, FinOps & billing locks. | [../TROUBLESHOOTING.md](../TROUBLESHOOTING.md) |
 | **06** | **Blue-Green Deployments** | Zero-downtime slot swaps, SWA global CDN cutover, 1-click rollback. | [06-blue-green-deployment-guide.md](06-blue-green-deployment-guide.md) |
 | **07** | **Monitoring & Telemetry** | Log Analytics aggregation, Application Insights, KQL queries, alerts. | [07-monitoring-telemetry-guide.md](07-monitoring-telemetry-guide.md) |
 | **08** | **Azure RAG Architectures** | Master RAG taxonomy, 6 architectures, adoption matrix, decision playbook. | [08-azure-rag-architectural-patterns.md](08-azure-rag-architectural-patterns.md) |
@@ -86,7 +86,7 @@ Click any guide below for detailed specs, operational runbooks, and deep-dive te
 | **13** | **Kubernetes Daily Operations Runbook** | Daily `kubectl`/`helm` commands with operational purposes, 10 triage tiers, triage cards. | [13-kubernetes-daily-operations-runbook.md](13-kubernetes-daily-operations-runbook.md) |
 | **14** | **Azure Databricks Platform Architect** | Official-docs-style study & reference guide (Workspace Admin, Entra/SCIM/UC, VNet Injection, UDR/Firewall, Private Link, NCC, CMK vs PMK vs MI, FinOps). | [14-azure-databricks-platform-architect-guide.md](14-azure-databricks-platform-architect-guide.md) |
 | **15** | **Azure AI Platform Engineering (Visual Playbook)** | 5-page quick-read cheat sheet with 5 custom infographics, OWASP LLM, Foundry/APIM, Bank RAG whiteboard, KQL & 15 quick Q&As. | [15-azure-ai-platform-engineering-visual-guide.md](15-azure-ai-platform-engineering-visual-guide.md) |
-| **16** | **Full MS-Learn-Style AI Platform Course (8 Modules)** | Complete Senior/Staff course (`README` + 8 deep chapters, **10 infographics**, 7 Labs, 70 explained quiz Qs + dedicated **Module 08: Senior & Staff Interview Mastery** w/ 30 deep Q&As & 3 Whiteboards). | [ai-platform-course/README.md](ai-platform-course/README.md) |
+| **16** | **Full MS-Style AI Platform Course + Portal** | Independent Senior/Staff course (`13` interactive tabs incl. **[R] Resume Skills & Official Docs**, **[P] TF/Bicep/Helm/AKS Ops**, **[D] Databricks**, 31 deep Q&As, 158 total Q&As, 3 Whiteboards). | [portal.html](ai-platform-course/portal.html) · [Course Hub](ai-platform-course/README.md) |
 
 ---
 

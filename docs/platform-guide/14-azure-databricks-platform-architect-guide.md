@@ -52,7 +52,7 @@ You already built **most** of Sections 1 & 2 right here in `terraform-azure-iac`
 | **Trial** | Temporary Premium evaluation | Quick PoCs only |
 
 > [!WARNING]
-> **FinOps Trap (Incident #85):** Even with **zero clusters running**, a default **Premium** workspace with **No Public IP (`no_public_ip = true`)** creates a **Standard NAT Gateway + Static Public IP** inside `*-dbw-managed`, billing **~₹1,109/mo** 24/7! Always set `enable_databricks = false` in `prod.tfvars` when idle.
+> **FinOps Trap (Incident #85):** Even with **zero clusters running**, a default **Managed VNet** `Premium` workspace with **No Public IP (`no_public_ip = true`)** creates a **Standard NAT Gateway + Static Public IP** inside `*-dbw-managed`, billing **~₹1,109/mo** 24/7! *(VNet-injected workspaces use whatever egress you configure.)* Always set `enable_databricks = false` in `prod.tfvars` when idle.
 
 ### 1.3 Deploying Workspaces (IaC & Zero-Drift Rules)
 
@@ -188,7 +188,7 @@ Think of **UDR + Firewall** like an **Airport Security Checkpoint** on the way *
 
 | # | Symptom | Root Cause | Fast Fix |
 | :---: | :--- | :--- | :--- |
-| 1 | Surprise **~₹1,109/mo** bill with **0 clusters** | Managed RG runs **NAT Gateway + Static PIP** 24/7 under NPIP | Set `enable_databricks = false` in `prod.tfvars` & `terraform apply` |
+| 1 | Surprise **~₹1,109/mo** bill with **0 clusters** | Managed VNet + SCC (`no_public_ip = true`) runs **NAT Gateway + Static PIP** 24/7 in `*-dbw-managed` | Set `enable_databricks = false` in `prod.tfvars` & `terraform apply` |
 | 2 | Cluster stuck `Pending` after adding Firewall | UDR/Firewall blocked control plane relay, metastore, or registry | Allowlist regional `AzureDatabricks` / `Storage` Service Tags & FQDNs |
 | 3 | `403 AuthorizationPermissionMismatch` on ADLS | Missing `Storage Blob Data Contributor` on Access Connector MI | Assign RBAC + verify HNS Execute ACLs & firewall rules |
 | 4 | DABs deploy fails after recreating workspace | Hardcoded old `adb-*.azuredatabricks.net` URL | Omit `workspace.host`; resolve `DATABRICKS_HOST` dynamically in CI |
