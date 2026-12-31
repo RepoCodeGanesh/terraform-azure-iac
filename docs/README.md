@@ -9,8 +9,10 @@ Welcome to the **Enterprise Azure AI Landing Zone** documentation repository. Th
 ### 1. 🏗️ Architecture & Single Source of Truth
 * **[PROJECT_CONTEXT.md](PROJECT_CONTEXT.md)**: **The primary repository source of truth**. Contains subscription IDs, Entra ID app registrations, dual CI/CD auth mappings (WIF), network CIDR subnets, cost optimization matrix, and multi-root Terraform state rules.
 * **[ROADMAP.md](../ROADMAP.md)**: Master 12-phase technical delivery roadmap (Phases 1–12 Complete).
-* **[Confluence Documentation Suite](confluence/README.md)**: Published 12-document enterprise engineering suite on [HappyTechies Atlassian Confluence](https://happytechies.atlassian.net/wiki/spaces/HT/overview).
-* **[Platform Guide Visual Suite](platform-guide/README.md)**: Complete 12-module operational runbook suite with interactive Mermaid architecture diagrams.
+* **[Platform Guide Visual Suite](platform-guide/README.md)**: Operational runbook suite (`01`–`13`) with architecture diagrams.
+* **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)**: Full historical incident catalog (#1–#87), root causes, and remediations.
+
+> **Learning Guides & Interview Prep:** Self-paced study courses, Databricks Platform Architect guide, custom infographics, and the interactive course portal live in the dedicated **`azure-ai-platform-study`** repository (`index.html`).
 
 ---
 
@@ -20,7 +22,7 @@ Welcome to the **Enterprise Azure AI Landing Zone** documentation repository. Th
 * **[AUTOMATED_VERSIONING_GUIDE.md](workflows-and-governance/AUTOMATED_VERSIONING_GUIDE.md)**: Automated Semantic Versioning (SemVer) guide via Conventional Commits.
 * **[REUSABLE_APP_WORKFLOW_GUIDE.md](workflows-and-governance/REUSABLE_APP_WORKFLOW_GUIDE.md)**: Enterprise Caller/Called Reusable Workflow Pattern guide for GitHub Actions applications.
 * **[AKS_HYBRID_OBSERVABILITY_GUIDE.md](workflows-and-governance/AKS_HYBRID_OBSERVABILITY_GUIDE.md)**: Lean 2-layer AKS & LLMOps observability guide (`Azure Container Insights` + `Langfuse OTel`).
-* **[BankCompliance Troubleshooting & Learnings](confluence/11-bank-compliance-troubleshooting-learnings.md)**: Authoritative 12-issue engineering learnings, root causes, and solutions for AKS, APIM, LiteLLM, and Static Web Apps.
+* **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)**: Authoritative engineering learnings, root causes, and fixes for AKS, APIM, LiteLLM, Data Platform, FinOps, Governance, and Static Web Apps.
 
 ---
 
@@ -34,7 +36,7 @@ Detailed step-by-step operational guides for provisioning and operating the Azur
 | **[02-terraform-iac-guide.md](platform-guide/02-terraform-iac-guide.md)** | Multi-root Terraform workflow, backend state storage (`sthtbootpcin01`), and CLI commands. |
 | **[03-cicd-pipelines-guide.md](platform-guide/03-cicd-pipelines-guide.md)** | Azure DevOps & GitHub Actions CI/CD pipelines, OIDC/WIF auth, and pipeline sequence diagrams. |
 | **[04-naming-and-standards.md](platform-guide/04-naming-and-standards.md)** | Resource naming conventions (CAF pattern `rg-ht-taxb-p-cin-01`), region codes, and tagging rules. |
-| **[05-troubleshooting-guide.md](platform-guide/05-troubleshooting-guide.md)** | Known apply risks, Azure OpenAI quota errors, VNet peering locks, and APIM CORS fixes. |
+| **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** | Full incident catalog (#1–#87), APIM, AKS, OTel, FinOps, billing & governance drift. |
 | **[06-blue-green-deployment-guide.md](platform-guide/06-blue-green-deployment-guide.md)** | Zero-downtime Function App & Static Web App deployment strategies. |
 | **[07-monitoring-telemetry-guide.md](platform-guide/07-monitoring-telemetry-guide.md)** | Langfuse OTel, Container Insights AMA, Log Analytics queries, and APIM telemetry. |
 | **[08-azure-rag-architectural-patterns.md](platform-guide/08-azure-rag-architectural-patterns.md)** | Master RAG taxonomy, 6 architectures, adoption lifecycle matrix, and architectural decision tree. |
@@ -46,17 +48,7 @@ Detailed step-by-step operational guides for provisioning and operating the Azur
 
 ---
 
-### 4. 📦 Milestone Archives (`docs/archive/`)
-
-Historical blueprints and completed milestone execution plans:
-* **[Archive Catalog](archive/README.md)**: Overview of archived execution specifications.
-* **[Phase 9: Banking Compliance AI Plan](archive/BANKING_COMPLIANCE_AI_PLAN.md)**: Initial AKS workload blueprint.
-* **[Phase 10: Regulatory Ingestion & Viewer Plan](archive/RAW_REGULATORY_INGESTION_AND_VIEWER_PLAN.md)**: Split-screen PDF viewer & CI/CD quality gate blueprint.
-* **[BankCompliance Standalone App Guide](archive/BANK_COMPLIANCE_APP_STANDALONE_GUIDE.md)**: Standalone decoupled repository guide.
-
----
-
-### 5. 🧱 Component-Level Technical Documentation
+### 4. 🧱 Component-Level Technical Documentation
 
 * **[Platform Infrastructure README](../platform/README.md)**: `platform/bootstrap`, `platform/hub`, and `platform/shared-services` Terraform roots.
 * **[Workloads Infrastructure README](../workloads/README.md)**: `workloads/tax-advisor` & `workloads/bank-compliance-ai-aks` specifications.
